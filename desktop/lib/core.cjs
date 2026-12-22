@@ -64,7 +64,9 @@ function within(dir, target) {
 function privateDir(dir) {
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 })
   check(fs.lstatSync(dir).isDirectory(), '数据目录不能是链接')
-  return fs.realpathSync(dir)
+  // Match fs.promises.realpath used for every child below. The JS resolver
+  // can leave a Windows 8.3 prefix or a case alias in the trusted root.
+  return fs.realpathSync.native(dir)
 }
 async function regular(file, root) {
   check(typeof file === 'string' && path.isAbsolute(file), '请选择本机文件')

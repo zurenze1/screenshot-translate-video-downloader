@@ -5,7 +5,7 @@ const assert = require('node:assert/strict')
 const fs = require('node:fs/promises')
 const os = require('node:os')
 const path = require('node:path')
-const { Store, Relay, copyUnique, webURL, shareURL } = require('../lib/core.cjs')
+const { Store, Relay, copyUnique, webURL, shareURL, regular, within } = require('../lib/core.cjs')
 const { MediaURLs } = require('../lib/protocol.cjs')
 const { Recordings } = require('../lib/records.cjs')
 const { Jobs } = require('../lib/jobs.cjs')
@@ -35,6 +35,43 @@ async function retain(file, label) {
   await fs.mkdir(dir, { recursive: true })
   await fs.copyFile(file, path.join(dir, label), fs.constants.COPYFILE_EXCL)
 }
+test('目录别名使用系统真实路径，仍拒绝目录链接、同名前缀的站外文件与跨盘路径', async t => {
+  const { dir } = await fixture(t)
+  // Keep os.tmpdir() as received: Windows runners may supply an 8.3 prefix.
+  // On case-insensitive macOS volumes the casing alias exposes the same
+  // difference between JS realpathSync and the native async implementation.
+  const actual = path.join(dir, 'Station Folder')
+  const alias = path.join(dir, 'station folder')
+  await fs.mkdir(actual)
+  const input = await fs.realpath(alias).then(() => alias, () => actual)
+  const store = new Store(input)
+  const moved = []
+  const relay = new Relay(input, file => moved.push(file), () => {})
+  const id = await relay.put(Buffer.from('copy'), 'test.txt')
+  const item = await relay.read(id)
+  assert.equal(store.dir, await fs.realpath(actual))
+  assert.equal(relay.dir, await fs.realpath(path.join(actual, 'relay')))
+  assert.equal((await regular(item.file, relay.dir)).size, 4)
+  const outside = relay.dir + '-outside'
+  await fs.mkdir(outside)
+  const original = path.join(outside, 'test.txt')
+  await fs.writeFile(original, 'original')
+  assert.equal(within(relay.dir, original), false)
+  await assert.rejects(regular(original, relay.dir), /站外/)
+  if (process.platform === 'win32') {
+    assert.equal(within('C:\\Box', 'c:\\box\\video.mp4'), true)
+    assert.equal(within('C:\\Box', 'D:\\Box\\video.mp4'), false)
+  }
+  const entryDir = path.dirname(item.file)
+  await fs.rename(entryDir, path.join(dir, 'saved'))
+  await fs.symlink(outside, entryDir, process.platform === 'win32' ? 'junction' : 'dir')
+  assert.throws(() => new Store(entryDir), /链接/)
+  await assert.rejects(relay.read(id), /目录无效/)
+  await assert.rejects(relay.remove([id]), /目录无效/)
+  await assert.rejects(regular(item.file, relay.dir), /站外/)
+  assert.deepEqual(moved, [])
+  assert.equal(await fs.readFile(original, 'utf8'), 'original')
+})
 test('首次启动、原子状态回读与中断任务恢复', async t => {
   const { store } = await fixture(t)
   store.patch({ jobs: [{ id: 1, status: 'running' }], settings: { target: 'en' } })
@@ -321,4 +358,26 @@ test('独立录制 ID 与异常退出重开，分别保存、完整解码、丢�
   }
   assert.equal((await relay.list()).length, 2)
   assert.equal(next.list().length, 0)
+})
+
+test('下载组件启动失败附中文修复建议，保留原始错误，隐藏签名网址', async t => {
+  const { componentError } = require('../lib/media.cjs')
+  const error = 'PYZ magic pattern mismatch\nFailed to setup PYZ archive reader'
+  const evidence = componentError('yt-dlp.exe', error + ' https://example.org/private?token=example', 1)
+  assert.match(evidence.message, /下载组件启动失败，请重新安装匹配当前系统和处理器的完整安装包/)
+  assert.match(evidence.message, /PYZ magic pattern mismatch/)
+  assert.match(evidence.message, /Failed to setup PYZ archive reader/)
+  assert.doesNotMatch(evidence.message, /token=/)
+  assert.doesNotMatch(componentError('yt-dlp', 'HTTP Error 403', 1).message, /重新安装/)
+  if (process.platform !== 'win32') {
+    const { dir, media, transfers } = await fixture(t)
+    const exe = path.join(dir, 'yt-dlp')
+    await fs.writeFile(exe, '#!/bin/sh\necho "PYZ magic pattern mismatch" >&2\necho "Failed to setup PYZ archive reader" >&2\nexit 1\n',
+      { mode: 0o700 })
+    media.paths['yt-dlp'] = exe
+    await assert.rejects(transfers.inspect({ url: 'https://example.org/video' }), e => {
+      t.diagnostic(e.message)
+      return e.message.includes('重新安装') && e.message.includes(error)
+    })
+  }
 })

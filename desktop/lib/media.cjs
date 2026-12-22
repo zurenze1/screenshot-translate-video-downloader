@@ -12,6 +12,16 @@ function componentPaths(vendor) {
     [name, path.join(dir, name + (process.platform === 'win32' ? '.exe' : ''))]))
 }
 
+function componentError(command, stderr, code) {
+  const name = path.basename(command)
+  const detail = stderr.trim().replace(/https?:\/\/\S+/gi, '[网址]').slice(-600)
+  const broken = /PYZ magic pattern mismatch|Failed to setup PYZ|Failed to (?:load|extract) Python|PyInstaller|PYI-\d+:ERROR|Library not loaded|_internal[\\/]/i
+  const reason = /^yt-dlp(?:\.exe)?$/i.test(name) && broken.test(stderr)
+    ? '下载组件启动失败，请重新安装匹配当前系统和处理器的完整安装包。'
+    : name + ' 处理失败。'
+  return new Error(reason + '退出码 ' + code + '。' + detail)
+}
+
 // Kill the whole process tree: yt-dlp can own ffmpeg, deno and additional workers.
 function run(command, args, { signal, timeout, line, limit = 1024 * 1024, cwd } = {}) {
   return new Promise((resolve, reject) => {
@@ -53,13 +63,17 @@ function run(command, args, { signal, timeout, line, limit = 1024 * 1024, cwd } 
         else chunks.push(data)
       }
     })
-    child.on('error', err => { stopped = new Error('无法启动 ' + path.basename(command) + '，请检查组件和权限。' + err.code) })
+    child.on('error', err => {
+      const hint = /^yt-dlp(?:\.exe)?$/i.test(path.basename(command))
+        ? '下载组件启动失败，请检查执行权限或重新安装匹配当前系统和处理器的完整安装包。'
+        : '无法启动 ' + path.basename(command) + '，请检查组件和权限。'
+      stopped = new Error(hint + err.code)
+    })
     child.on('close', code => {
       clearTimeout(timer)
       signal?.removeEventListener('abort', abort)
       if (stopped) return reject(stopped)
-      if (code !== 0) return reject(new Error(path.basename(command) + ' 处理失败。' +
-        stderr.trim().replace(/https?:\/\/\S+/gi, '[网址]').slice(-480)))
+      if (code !== 0) return reject(componentError(command, stderr, code))
       resolve(Buffer.concat(chunks))
     })
   })
@@ -156,4 +170,4 @@ class Media {
       width: b.width * width / w, height: b.height * height / h }))
   }
 }
-module.exports = { Media, componentPaths, run, rect, videoFilters }
+module.exports = { Media, componentPaths, componentError, run, rect, videoFilters }

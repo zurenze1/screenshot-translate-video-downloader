@@ -20,6 +20,7 @@
   async function run(button, work, update) {
     if (button?.getAttribute('aria-busy') === 'true') return;
     if (button) {
+      notice('');
       button.disabled = true;
       button.setAttribute('aria-busy', 'true');
     }

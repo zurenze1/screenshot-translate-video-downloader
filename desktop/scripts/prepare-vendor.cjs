@@ -2,7 +2,7 @@
 const fs = require('node:fs')
 const path = require('node:path')
 const { createHash } = require('node:crypto')
-const { execFile, execFileSync } = require('node:child_process')
+const { execFile, execFileSync, spawnSync } = require('node:child_process')
 const { promisify } = require('node:util')
 const assert = require('node:assert/strict')
 const lock = require('./vendor-lock.json')
@@ -100,6 +100,16 @@ function verifyVendor(dir, target) {
   assert.equal(treeHash(path.join(dir, 'ocr')), lock.ocrTreeSha256)
 }
 
+// An older one-file Mac process can reopen its own executable while unbundling.
+// Do not change that pathname under a running copy, even with a verified new tree.
+function checkIdle(dir) {
+  const exe = path.join(dir,'yt-dlp')
+  if (process.platform !== 'darwin' || !fs.existsSync(exe)) return
+  const result = spawnSync('/usr/sbin/lsof',['-nP','-t',exe],{encoding:'utf8',timeout:10000})
+  assert(result.status === 1 && !result.stdout.trim() && !result.stderr.trim(),
+    '旧下载组件仍在使用，或无法确认是否已退出。请等待任务结束后重试。')
+}
+
 async function prepare(target = current) {
   assert(targets.includes(target), '不支持的构建目标 ' + target)
   fs.mkdirSync(cache, {recursive: true})
@@ -145,6 +155,7 @@ async function prepare(target = current) {
         continue
       }
       const old = path.join(stage, 'old-' + name)
+      if (name === target) checkIdle(final)
       if (fs.existsSync(final)) fs.renameSync(final, old)
       try { fs.renameSync(path.join(stage, name), final) }
       catch (err) { if (fs.existsSync(old)) fs.renameSync(old, final); throw err }

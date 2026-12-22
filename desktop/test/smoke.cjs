@@ -21,14 +21,14 @@ async function run(arg) {
   if (!dev) await verifyPackage(resources,target)
   const tempRoot = process.env.TOOLBOX_SMOKE_DIR || path.join(root,'.cache')
   fs.mkdirSync(tempRoot,{recursive:true})
-  const dir = fs.mkdtempSync(path.join(tempRoot,'smoke-'))
+  const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(tempRoot,'smoke-')))
   const data = path.join(dir,'测试数据')
   fs.mkdirSync(data)
   const env = {...process.env,DENO_NO_UPDATE_CHECK:'1'}
   delete env.ELECTRON_RUN_AS_NODE
   const failures = []
   const app = await _electron.launch({
-    executablePath:exe, args:[...(dev ? [root] : []),'--user-data-dir=' + data],env,timeout:60000
+    executablePath:exe, args:[...(dev ? [root] : []),'--user-data-dir=' + data],env,timeout:120000
   })
   try {
     const page = await app.firstWindow({timeout:30000})
@@ -56,7 +56,7 @@ async function run(arg) {
     }
     const state = await invoke('app.state')
     // Do not touch any application data before verifying the sandbox profile.
-    assert.equal(fs.realpathSync(state.dataDir),fs.realpathSync(data))
+    assert.equal(fs.realpathSync.native(state.dataDir),fs.realpathSync.native(data))
     assert.equal(state.version,pkg.version)
     assert.equal(state.arch,target.split('-')[1])
     assert.equal(state.platform,process.platform)

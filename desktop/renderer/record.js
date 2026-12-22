@@ -15,6 +15,8 @@
     $('recordSetup').disabled = !idle;
     $('recordSetup').hidden = !idle;
     $('recordPreview').hidden = !preview;
+    $('recordHint').textContent = preview ? '点“再录一段”会保留当前暂存，稍后可从“未保存的录屏”找回。' :
+      '仅在开启麦克风并开始录制时申请麦克风权限。';
     $('recordName').disabled = phase !== 'preview';
     $('saveRecording').disabled = $('discardRecording').disabled = $('anotherRecording').disabled = phase !== 'preview';
     $('startRecording').hidden = !idle;
@@ -30,9 +32,12 @@
     for (const b of $('sources').querySelectorAll('button')) b.setAttribute('aria-pressed',String(b.dataset.id === selected?.id));
   }
   function transition(next, text, error) {
+    if (phase === 'recording' || next === 'idle') notice('');
     phase = next;
     status(text,error);
     update();
+    if (next === 'recording') $('stopRecording').focus();
+    if (next === 'preview') $('recordName').focus({preventScroll:true});
   }
   function guard() {
     if (phase === 'idle') return true;
@@ -295,7 +300,8 @@
     } catch (err) {
       release(s);
       const detail = err.name === 'NotAllowedError' ? s.device + '未获允许。请检查系统权限，或重新选择来源。' :
-        err.name === 'NotFoundError' ? '未找到' + s.device + '设备，请检查来源。' : message(err);
+        err.name === 'NotFoundError' ? '未找到' + s.device + '设备，请检查来源。' :
+        ['NotReadableError','AbortError'].includes(err.name) ? '无法读取' + s.device + '，请检查权限和设备后重新选择来源。' : message(err);
       if (s.id) return dispose(detail);
       current = null;
       transition('idle',detail,true);
@@ -362,7 +368,8 @@
       run(null,recoveries);
       run(null,ui.refreshRelay);
     } catch (err) {
-      transition('preview','保存失败，录制仍保留 · ' + message(err),true);
+      const reason = message(err);
+      transition('preview',reason.startsWith('保存失败') ? reason : '保存失败，录制仍保留 · ' + reason,true);
       previewMedia();
     }
   }

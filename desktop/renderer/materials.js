@@ -5,6 +5,15 @@
   if (capture) return;
   let files = [], visible = [], revision = 0, anchor, working = false;
   const selected = new Set();
+  // Avoid opening a decoder for every video in the collection at startup.
+  const thumbs = new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      const node = entry.target;
+      if (!entry.isIntersecting || !node.isConnected) continue;
+      node.src = node.dataset.src;
+      thumbs.unobserve(node);
+    }
+  },{root:document.querySelector('main'),rootMargin:'160px'});
   const selection = () => visible.filter(file => selected.has(file.id));
   const ids = () => selection().map(file => file.id);
   const size = bytes => bytes < 1024 ? bytes + ' B' : bytes < 1048576 ?
@@ -31,7 +40,9 @@
     const valid = new Set(visible.map(f => f.id));
     for (const id of selected) if (!valid.has(id)) selected.delete(id);
     if (!valid.has(anchor)) anchor = null;
+    thumbs.disconnect();
     $('gallery').replaceChildren();
+    if (ui.page !== 'relay') return;
     for (const [index,file] of visible.entries()) {
       const tile = el('button',null,'tile');
       tile.dataset.id = file.id;
@@ -44,7 +55,8 @@
         media.draggable = false;
         if (file.kind === 'image') { media.alt = ''; media.loading = 'lazy'; }
         else { media.muted = true; media.preload = 'metadata'; }
-        media.src = file.url;
+        media.dataset.src = file.url;
+        thumbs.observe(media);
         preview.append(media);
       } else preview.append(ui.icon('file'));
       tile.append(preview,el('span',file.name),el('small',size(file.size) + ' · ' + new Date(file.createdAt).toLocaleDateString()));
@@ -83,6 +95,7 @@
   };
   ui.events['relay-updated'] = ui.refreshRelay;
   ui.enter.relay = ui.refreshRelay;
+  ui.leave.relay = () => { thumbs.disconnect(); $('gallery').replaceChildren(); };
   window.addEventListener('focus', () => { if (ui.page === 'relay' && !working) run(null,ui.refreshRelay); });
   $('filter').oninput = $('kind').onchange = draw;
   $('selectAll').onchange = e => setAll(e.target.checked);
@@ -299,15 +312,14 @@
     notice('已复制译文');
   },() => { $('copyText').disabled = !output.value; });
   ui.enter.translate = () => source.focus();
-  const captureButton = document.querySelector('[data-mode=translate]');
-  captureButton.removeAttribute('data-mode');
-  captureButton.onclick = () => run(captureButton,async () => {
-    captureRequest = request;
+  action('captureTranslate',async () => {
     await invoke('capture.begin',{mode:'translate',target:manual ? target : undefined});
   });
   const navigate = ui.events.navigate;
   ui.events.navigate = e => {
-    if (e.page === 'translate' && captureRequest == null) captureRequest = request;
+    // The host navigates here when the overlay closes, before OCR starts.
+    // New edits made during recognition have priority over its late result.
+    if (e.page === 'translate') captureRequest = request;
     navigate(e);
   };
   ui.events['capture-translated'] = e => {

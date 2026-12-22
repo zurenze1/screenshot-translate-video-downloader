@@ -52,7 +52,7 @@ aside { display: flex; flex-direction: column; width: 206px; flex: none; overflo
 .brand i { color: #fff8dc; background: var(--green); border-radius: 12px; width: 36px; height: 36px; }
 .brand svg { width: 24px; height: 24px; }
 nav { display: grid; gap: 5px; }
-nav button { border: 0; text-align: left; justify-content: flex-start; color: #4a6053; padding: 12px 10px; gap: 8px; white-space: nowrap; border-radius: 11px; background: transparent; }
+nav button { border: 0; text-align: left; justify-content: flex-start; color: #4a6053; padding: 12px 10px; gap: 8px; white-space: nowrap; border-radius: 11px; background: transparent; transition: box-shadow .14s; }
 nav button:hover:enabled { background: transparent; color: var(--green); box-shadow: inset 0 0 0 1px #a7bdad; }
 nav button[aria-current="page"],nav button[aria-current="page"]:hover:enabled { background: var(--green); color: white; }
 nav.foot { margin-top: auto; padding-top: 24px; }
