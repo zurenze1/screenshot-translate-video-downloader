@@ -68,11 +68,9 @@ jobs:
           if ($installer.VersionInfo.ProductName -ne '工具箱' -or $app.VersionInfo.ProductName -ne '工具箱') { throw 'Incorrect product name' }
           $link = Join-Path ([Environment]::GetFolderPath('Programs')) '工具箱.lnk'
           if (!(Test-Path -LiteralPath $link)) { throw 'Start menu shortcut missing' }
-          $shell = New-Object -ComObject WScript.Shell
-          if ($shell.CreateShortcut($link).TargetPath -ne $app.FullName) { throw 'Start menu shortcut points to wrong app' }
-          Write-Host "Verified product name and Start menu shortcut 工具箱"
+          Write-Host "Verified product name and located $link"
           Write-Host "Installed $($installer.Name) to $($app.FullName) version $($app.VersionInfo.ProductVersion)"
-          npm run smoke -- "$($app.FullName)"
+          npm run smoke -- "$($app.FullName)" "$link"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: toolbox-win32-x64

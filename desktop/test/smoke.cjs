@@ -30,6 +30,16 @@ async function run(arg) {
   })
   try {
     await app.firstWindow({timeout:30000})
+    if (!dev && process.platform === 'win32' && process.env.GITHUB_ACTIONS === 'true') {
+      const shortcut = process.argv[3]
+      assert.equal(path.basename(shortcut),'工具箱.lnk')
+      const targetPath = await app.evaluate(({shell},file)=>shell.readShortcutLink(file).target,shortcut)
+      console.log('开始菜单目标',targetPath,'实际安装文件',exe)
+      assert(targetPath && path.isAbsolute(targetPath))
+      assert.equal(fs.realpathSync.native(targetPath).toLowerCase(),fs.realpathSync.native(exe).toLowerCase(),
+        '开始菜单快捷方式指向的程序与安装文件不一致')
+      console.log('已核对开始菜单快捷方式指向实际安装文件')
+    }
     const views = await require('./smoke-views.cjs').windows(app,dir,failures)
     let page = views.floating
     const invoke = (method,args) => page.evaluate(([m,a]) => window.toolbox.invoke(m,a),[method,args])
