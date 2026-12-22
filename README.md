@@ -1,5 +1,14 @@
 # 祖仁泽的工具箱
 
+## Mac 3.4.0：素材交接（审阅分支）
+
+中转站新增“素材交接…”：选中本地视频交给 LosslessCut 做多段命名选段，也可直接选择外部母带；选中文件交给 LocalSend，由你选择设备发送。导出或接收完成后，明确选择本批文件，预览并确认保存副本。保留来源、保护重名、跳过站内已有的相同内容，继续使用原有 Eagle 归档。工具箱增加 Maccy 文案历史入口，沿用原有快捷键和设置。
+
+这三项是与已安装应用协作，不是内置的剪辑、互传或历史引擎；卸载对应应用后交接入口会说明缺失，原工具仍保留。无目录轮询、自动发送或第二套剪贴板记录，不启用 LosslessCut 实验性本机接口。应用运行时可能显示临时程序坞图标，本版不修改程序坞、登录项或第三方应用配置。
+
+本分支原生 Mac 版本为 3.4.0，Windows 继续 4.0.0；稳定下载入口仍是下方已经发布的版本，3.4.0 尚未发布为稳定版。源码构建目标为 macOS 14，实际本机验证在 macOS 26，较早系统未实测；录屏需要 macOS 15。外部应用的最低系统要求另计。
+
+
 ## 按电脑系统下载
 
 | 电脑 | 获取安装包 | 使用方法 |
@@ -107,8 +116,20 @@ brew install yt-dlp ffmpeg
 python3 scripts/install_toolbox.py --build-only
 ```
 
-构建结果及旧应用备份位于 `.work/install-backups/`，不进入源码仓库。截图、中转文件、下载记录、个人头像和自定义工具列表保存在本机；发布包不含作者的个人数据、Cookie或配置。
+构建结果及旧应用备份位于 `.work/install-backups/`，不进入源码仓库。截图、中转文件、下载记录、交接来源和去重清单、个人头像和自定义工具列表保存在本机；发布包不含作者的个人数据、Cookie或配置。
 
 ## 许可与来源
 
 本仓库自有代码沿用 [MIT License](LICENSE)。录屏使用 Apple 官方 ScreenCaptureKit，开发时参考 [Nonstrict MIT 示例](https://github.com/nonstrict-hq/ScreenCaptureKit-Recording-example) 的坐标与 Retina 处理方式；没有复制未声明许可证的刘老大源码。Eagle 依据[官方本机 API 文档](https://api.eagle.cool/)独立接入。未捆绑的外部组件按各自许可使用。`docs/` 中的旧版演示保留作历史资料；当前功能与平台要求以本页和对应 Release 为准。
+
+
+### Mac 工作流开发验证
+
+```sh
+xcrun swiftc -swift-version 5 src/HandoffStore.swift scripts/check_handoff.swift -o /tmp/check-handoff
+/tmp/check-handoff
+python3 scripts/install_toolbox.py --preview --output-dir .work/preview
+python3 scripts/package_macos.py --output-dir .work/mac-package
+```
+
+预览版使用独立应用标识和独立素材目录，不启用截图收集、全局快捷键、欢迎授权或登录启动。安装器遇到仍运行的工具箱会保留新构建并停止，不再强制结束作业。工作流试用步骤见 [素材交接](docs/workflow-handoff.md)。

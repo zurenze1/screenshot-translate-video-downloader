@@ -80,9 +80,32 @@ jobs:
             desktop/dist/Toolbox-*.exe
             desktop/dist/Toolbox-*.sha256
 
+  mac:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Native Mac checks and package from current sources
+        run: |
+          export DEVELOPER_DIR=/Applications/Xcode_26.5.app/Contents/Developer
+          xcrun swiftc -swift-version 5 src/HandoffStore.swift scripts/check_handoff.swift -o /tmp/check-handoff
+          /tmp/check-handoff
+          xcrun swiftc -swift-version 5 src/HandoffStore.swift src/RelayStore.swift src/ScreenshotWatcher.swift scripts/check_screenshot_inbox.swift -o /tmp/check-inbox
+          /tmp/check-inbox
+          python3 scripts/check_douyin_playback.py
+          python3 scripts/package_macos.py --output-dir .work/mac-package
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: toolbox-mac-arm64
+          if-no-files-found: error
+          path: |
+            .work/mac-package/Toolbox-*.zip
+            .work/mac-package/Toolbox-*.sha256
   release:
     if: github.repository == 'zurenze1/screenshot-translate-video-downloader' && github.event_name == 'push' && github.ref_type == 'tag'
-    needs: build
+    needs: [build, mac]
     permissions:
       contents: write
       actions: read
@@ -92,6 +115,10 @@ jobs:
         with:
           name: toolbox-win32-x64
           path: packages
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: toolbox-mac-arm64
+          path: packages
       - name: Verify assets and publish this tag
         working-directory: packages
         env:
@@ -100,18 +127,16 @@ jobs:
           set -euo pipefail
           version="${GITHUB_REF_NAME#v}"
           win="Toolbox-$version-win32-x64.exe"
-          mac="Toolbox-3.3.6-mac-arm64.zip"
-          hash="6422a04178858d0e70ccfa168f8024ba7cc8a9d14ad05caddc0bd39cda5cd472"
-          gh release download v3.3.6 --repo "$GITHUB_REPOSITORY" --dir original --pattern "$mac" --pattern SHA256SUMS.txt
-          (cd original && echo "$hash  $mac" | sha256sum --check --strict - && grep -Fx "$hash  $mac" SHA256SUMS.txt)
-          mv "original/$mac" .
+          mac=$(find . -maxdepth 1 -name 'Toolbox-*-mac-arm64.zip' -exec basename {} \;)
+          test -n "$mac"
+          test "$(find . -maxdepth 1 -name 'Toolbox-*-mac-arm64.zip' | wc -l)" -eq 1
           test -s "$win"
           grep -E "^[0-9a-f]{64}  Toolbox-[0-9.]+-win32-x64[.]exe$" "Toolbox-$version-win32-x64.sha256" > SHA256SUMS.txt
-          echo "$hash  $mac" >> SHA256SUMS.txt
+          cat Toolbox-*-mac-arm64.sha256 >> SHA256SUMS.txt
           test "$(wc -l < SHA256SUMS.txt)" -eq 2
           sha256sum --check --strict SHA256SUMS.txt
           repo="https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME"
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
-            --title "工具箱 · Windows $version 和 Mac 3.3.6" \
-            --notes "Windows 64 位电脑下载 $win，双击安装。苹果芯片 Mac 下载 $mac，解压后拖入应用程序。Mac 沿用 3.3.6 原包，已安装的用户无需替换。Mac 需 macOS 14 或更新版本，录屏需 macOS 15，视频组件需另装。Windows 未签名，Mac 为本地签名，未经公证。请核对 SHA256SUMS.txt。[安装与权限]($repo/docs/desktop.md) · [Windows 组件与许可]($repo/THIRD_PARTY_NOTICES.md)" \
+            --title "工具箱 · Windows $version 和 Mac" \
+            --notes "Windows 64 位电脑下载 $win，双击安装。苹果芯片 Mac 下载 $mac，解压后拖入应用程序。Mac 从当前源码重新构建，视频组件及协作应用需另装。本版在 macOS 26 验证，较早系统兼容性未实测。Windows 未签名，Mac 为本地签名，未经公证。请核对 SHA256SUMS.txt。[安装与权限]($repo/docs/desktop.md) · [Windows 组件与许可]($repo/THIRD_PARTY_NOTICES.md)" \
             "$win" "$mac" SHA256SUMS.txt

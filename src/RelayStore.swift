@@ -12,7 +12,7 @@ final class ShelfStore {
     var isImporting: Bool { importCount > 0 }
 
     init(directory: URL? = nil) {
-        dir = directory ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("桌面翻译器/截图中转站", isDirectory: true)
+        dir = directory ?? ToolboxEnvironment.dataRoot.appendingPathComponent("截图中转站", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         reload()
     }
@@ -69,6 +69,21 @@ final class ShelfStore {
             for url in urls { if self.add(copyOf: url) { added += 1 } }
             DispatchQueue.main.async {
                 self.importCount -= 1; self.reload(); completion(added, urls.count - added)
+            }
+        }
+    }
+    func importCompleted(_ urls: [URL], kind: HandoffKind, completion: @escaping (Int, Int, [String]) -> Void) {
+        importCount += 1; listeners.forEach { $0() }
+        let ledger = HandoffLedger(file: dir.deletingLastPathComponent().appendingPathComponent("handoff-imports.json"))
+        importer.async {
+            var added = 0, duplicate = 0, errors: [String] = []
+            for source in urls {
+                do {
+                    if try ledger.importFile(source, into: self.dir, kind: kind) != nil { added += 1 } else { duplicate += 1 }
+                } catch { errors.append(source.lastPathComponent + "：" + error.localizedDescription) }
+            }
+            DispatchQueue.main.async {
+                self.importCount -= 1; self.reload(); completion(added, duplicate, errors)
             }
         }
     }

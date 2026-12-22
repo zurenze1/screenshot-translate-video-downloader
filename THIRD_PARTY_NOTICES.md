@@ -36,3 +36,16 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+
+## Mac 外部协作应用（3.4.0）
+
+以下应用由使用者另行安装，本安装包不捆绑它们的二进制或复制它们的实现源码。新增交接层通过 macOS 官方应用／文件打开接口连接独立应用，自有代码沿用 MIT。保留既有 Windows 随包组件声明，不能将本节当作改变其许可。
+
+| 应用与验收版本 | 主项目许可与版权 | 官方源码与许可 |
+| --- | --- | --- |
+| LocalSend 1.19.1 | Apache-2.0，Tien Do Nam | [源码与许可](https://github.com/localsend/localsend/tree/v1.19.1) |
+| LosslessCut 3.70.2 | GPL-2.0-only，Mikael Finstad；其随附 FFmpeg 与图标另有许可 | [源码与许可](https://github.com/mifi/lossless-cut/tree/v3.70.2) |
+| Maccy 2.8.0 | MIT，Alex Rodionov | [源码与许可](https://github.com/p0deje/Maccy/tree/2.8.0) |
+
+本轮修改为独立文件交接、手选完成文件的预览和副本导入、来源与内容去重记录及入口说明；未修改、重签名或重新分发上述三个应用。若后续复制源码或分发整包，应按实际采用的版本保留版权、完整许可证、适用的 NOTICE、修改说明及对应源码义务，并另核依赖和组合许可。
