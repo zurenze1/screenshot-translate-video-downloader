@@ -544,12 +544,17 @@ enum Toast {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         panel = PanelController()
-        Translator.shared.warmUp()
+        if !ToolboxEnvironment.isPreview { Translator.shared.warmUp() }
         buildMainMenu()
         shelf = ShelfController()
         shelf.onTranslate = { [weak self] text in
             if let t = text { self?.panel.show(text: t) }
             else { self?.panel.show(text: nil, hint: "这张图上没有识别到文字。") }
+        }
+        if ToolboxEnvironment.isPreview {
+            buildStatusItem()
+            WorkflowController.shared.show()
+            return // Preview uses its own data, no global shortcuts, login item or screenshot watcher.
         }
         watcher.start()
         if #available(macOS 14.0, *) {
@@ -619,6 +624,9 @@ enum Toast {
             let item = NSMenuItem(title: title, action: action, keyEquivalent: ""); item.target = self; tools.addItem(item)
         }
         tools.addItem(.separator())
+        for (title, action) in [("素材交接（选段 / 手机互传）…", #selector(menuWorkflows)), ("文案历史（Maccy）", #selector(menuHistory))] {
+            let item = NSMenuItem(title: title, action: action, keyEquivalent: ""); item.target = self; tools.addItem(item)
+        }
         for (title, action) in [("添加工具…", #selector(menuAddTool))] {
             let item = NSMenuItem(title: title, action: action, keyEquivalent: ""); item.target = self; tools.addItem(item)
         }
@@ -645,6 +653,8 @@ enum Toast {
         _ = add("打开工具箱", #selector(menuToolbox))
 
         _ = add("添加工具…", #selector(menuAddTool))
+        _ = add("素材交接（选段 / 手机互传）…", #selector(menuWorkflows))
+        _ = add("文案历史（Maccy）", #selector(menuHistory))
         m.addItem(.separator())
         _ = add("输入框：中文 → 英文", #selector(menuField), "e", .option)
         _ = add("中转站", #selector(menuShelf), "z", .option)
@@ -710,6 +720,8 @@ enum Toast {
     @objc private func menuShelf() { shelf.toggle() }
     @objc private func menuDownload() { downloader.show() }
     @objc private func menuClip() { ClipEditor.shared.show() }
+    @objc private func menuWorkflows() { WorkflowController.shared.show() }
+    @objc private func menuHistory() { ExternalTools.shared.open(.maccy) }
     @objc private func menuRecord() { RecordingEntry.show() }
 
     @objc private func menuAddTool() { ToolboxLinks.shared.promptToAdd() }
@@ -718,6 +730,7 @@ enum Toast {
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if ToolboxEnvironment.isPreview { WorkflowController.shared.show() }
         return true
     }
 
@@ -812,7 +825,8 @@ enum Toast {
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        RecordingEntry.canTerminate() && EagleExportController.shared.canTerminate() ? .terminateNow : .terminateCancel
+        if ShelfStore.shared.isImporting { ExternalTools.message("文件正在保存", "请等本批副本保存完成再退出。"); return .terminateCancel }
+        return RecordingEntry.canTerminate() && EagleExportController.shared.canTerminate() ? .terminateNow : .terminateCancel
     }
     @objc private func quit() { NSApp.terminate(nil) }
 }

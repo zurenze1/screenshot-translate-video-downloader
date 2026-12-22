@@ -322,8 +322,13 @@ final class ShelfController: NSObject, NSDraggingSource, NSWindowDelegate, NSSea
 
         let spacer2 = NSView()
         spacer2.setContentHuggingPriority(NSLayoutConstraint.Priority(1), for: .horizontal)
+        let handoff = NSPopUpButton(frame: .zero, pullsDown: true)
+        handoff.addItem(withTitle: "素材交接…")
+        for (title, action) in [("选中视频交给 LosslessCut", #selector(handoffVideo)), ("选择外部母带…", #selector(externalMaster)), ("收回已导出片段…", #selector(collectClips)), ("选中文件交给 LocalSend…", #selector(sendPhone)), ("选择已接收文件…", #selector(collectPhone))] {
+            let item = NSMenuItem(title: title, action: action, keyEquivalent: ""); item.target = self; handoff.menu?.addItem(item)
+        }
         let bottom = NSStackView(views: [button("复制", #selector(copySelected)), button("翻译图上的字", #selector(translateSelected)),
-                                         button("在访达中显示", #selector(reveal)), button("存入 Eagle…", #selector(exportEagle)), spacer2,
+                                         button("在访达中显示", #selector(reveal)), button("存入 Eagle…", #selector(exportEagle)), handoff, spacer2,
                                          button("删除", #selector(deleteSelected)), button("清空", #selector(clearAll))])
         bottom.orientation = .horizontal
         bottom.distribution = .fill
@@ -465,6 +470,17 @@ final class ShelfController: NSObject, NSDraggingSource, NSWindowDelegate, NSSea
     }
 
     private var selectedURLs: [URL] { visibleItems.filter { selection.contains($0) } }
+    @MainActor @objc private func handoffVideo() {
+        guard selectedURLs.count == 1, RelayKind.of(selectedURLs[0]) == .video else { ExternalTools.message("请选择一条本地视频", "在中转站选中一条视频，或用“选择外部母带…”直接打开原片。"); return }
+        let files = selectedURLs; panel.orderOut(nil); ExternalTools.shared.open(.losslessCut, files: files)
+    }
+    @MainActor @objc private func externalMaster() { ExternalTools.shared.chooseMaster(in: panel) }
+    @MainActor @objc private func collectClips() { MaterialHandoff.shared.choose(.clips, in: panel) }
+    @MainActor @objc private func collectPhone() { MaterialHandoff.shared.choose(.phone, in: panel) }
+    @MainActor @objc private func sendPhone() {
+        guard !selectedURLs.isEmpty else { ExternalTools.message("请先选择要发送的文件", "工具箱只把选中的文件交给 LocalSend，由你选择设备并确认发送。"); return }
+        let files = selectedURLs; panel.orderOut(nil); ExternalTools.shared.open(.localSend, files: files)
+    }
     @MainActor @objc private func record() { panel.orderOut(nil); RecordingEntry.show() }
     @MainActor @objc private func exportEagle() {
         guard !selectedURLs.isEmpty else { Toast.show("请先选中要存入 Eagle 的素材。"); return }
