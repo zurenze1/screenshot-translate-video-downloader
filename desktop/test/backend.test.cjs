@@ -381,3 +381,116 @@ test('下载组件启动失败附中文修复建议，保留原始错误，隐�
     })
   }
 })
+
+const { FieldTranslator } = require('../lib/field.cjs')
+const { fit, homeBounds } = require('../lib/windows.cjs')
+
+test('悬浮与卡片面板在左右边缘、多屏、缩小工作区都可操作', () => {
+  const area = { x: -1440, y: 26, width: 1440, height: 900 }
+  const orb = { x: -130, y: 400, width: 120, height: 58 }
+  const size = { width: 520, height: 740 }
+  assert.deepEqual(homeBounds(orb, size, area), { x: -664, y: 59, width: 520, height: 740 })
+  assert.equal(homeBounds({ ...orb, x: -1430 }, size, area).x, -1296)
+  assert.deepEqual(fit({ x: -2000, y: 1300, width: 84, height: 84 }, area, 5),
+    { x: -1435, y: 837, width: 84, height: 84 })
+  assert.deepEqual(homeBounds(orb, size, { x: 0, y: 0, width: 480, height: 640 }),
+    { x: 10, y: 10, width: 460, height: 620 })
+})
+
+test('输入框翻译只发送选区，复核身份与原文，密码、焦点变化和空译文均不写入', async () => {
+  let value = 'A 你好 B', selection = '你好', identity = 'test:1', password = false, writes = 0
+  const adapter = async q => {
+    if (q.action === 'probe') return { identity }
+    if (password) throw new Error('受保护')
+    if (q.action === 'read') return { identity, all: value, selected: selection, offset: value.indexOf(selection) }
+    assert.equal(q.action, 'write')
+    if (identity !== q.identity || value !== q.all || selection !== q.selected) throw new Error('目标已变化')
+    value = q.next
+    writes++
+    return { saved: true }
+  }
+  const sent = []
+  const field = new FieldTranslator(adapter, async ({ text, target }) => {
+    assert.equal(target, 'en')
+    sent.push(text)
+    return { text: 'Hi', engine: 'test' }
+  })
+  await field.replace(await field.remember())
+  assert.deepEqual(sent, ['你好'])
+  assert.equal(value, 'A Hi B')
+  selection = ''
+  value = ' 早安 '
+  await field.replace()
+  assert.equal(value, ' Hi ')
+  password = true
+  await assert.rejects(field.replace(), /受保护/)
+  password = false
+  value = '你好'
+  await assert.rejects(field.replace('other'), /已变化/)
+  const stale = new FieldTranslator(adapter, async () => { identity = 'test:2'; return { text: 'Hello' } })
+  await assert.rejects(stale.replace(), /目标已变化/)
+  const changed = new FieldTranslator(adapter, async () => { value = '新原文'; return { text: 'Hi' } })
+  await assert.rejects(changed.replace(), /目标已变化/)
+  await assert.rejects(new FieldTranslator(adapter, async () => ({ text: '' })).replace(), /没有译文/)
+  assert.equal(writes, 2)
+  assert.equal(value, '新原文')
+  assert.equal(sent.length, 2)
+})
+
+test('手选网络翻译仅联系指定提供者，必应验证失败保留提示', async () => {
+  const calls = []
+  const stub = async (url, options) => {
+    calls.push(new URL(url).hostname)
+    if (url.endsWith('/translator')) return new Response('IG:"test" params_AbusePreventionHelper = [1,"test"]')
+    if (options.method === 'POST') return Response.json({ ShowCaptcha: true }, { status: 401 })
+    throw new Error('网络中断')
+  }
+  await assert.rejects(translate({ text: 'hello', engine: 'bing' }, stub), /人工验证/)
+  assert.deepEqual(calls.splice(0), ['www.bing.com', 'www.bing.com'])
+  await assert.rejects(translate({ text: 'hello', engine: 'google' }, stub), /Google/)
+  assert.deepEqual(calls.splice(0), ['translate.googleapis.com'])
+  await assert.rejects(translate({ text: 'hello', engine: 'mymemory' }, stub), /MyMemory/)
+  assert.deepEqual(calls.splice(0), ['api.mymemory.translated.net'])
+  await assert.rejects(translate({ text: 'hello', engine: 'unknown' }, stub), /无效/)
+  assert.deepEqual(calls, [])
+})
+
+test('原版导出选项、静音、画面处理覆盖直接复制、自动识别水印和真实解码', async t => {
+  const { dir, media, transfers, jobs } = await fixture(t)
+  const original = path.join(dir, '临时合成源.mov')
+  await run(media.component('ffmpeg'), ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=320x180:rate=25:duration=4',
+    '-f', 'lavfi', '-i', 'sine=frequency=660:duration=4',
+    '-vf', 'drawbox=0:0:90:38:black:fill,drawbox=12:12:54:15:white:3', '-c:v', 'libx264', '-g', '25', '-c:a', 'aac', original])
+  const source = await transfers.clip({ path: original })
+  const { watermarks } = await transfers.detect({ source })
+  assert.ok(watermarks.some(b => b.x < 20 && b.y < 20 && b.width > 42))
+  assert.ok(watermarks.every(b => b.x >= 0 && b.y >= 0 && b.width + b.x <= source.width && b.height + b.y <= source.height))
+  const base = { source, start: 1, end: 2.5 }
+  assert.throws(() => transfers.export({ ...base, format: '-map 0' }, dir), /无效/)
+  assert.throws(() => transfers.export({ ...base, audio: '-an' }, dir), /无效/)
+  await assert.rejects(transfers.detect({ source: original }), /预览已过期/)
+  for (const [format, audio, marks, expectedExt, codec, aCodec] of [
+    ['copy', true, [], '.mov', 'h264', 'aac'], ['copy', false, [], '.mov', 'h264', undefined],
+    ['h264', false, [], '.mp4', 'h264', undefined], ['prores', true, watermarks, '.mov', 'prores', 'pcm_s16le'],
+    ['copy', true, watermarks, '.mp4', 'h264', 'aac']
+  ]) {
+    const result = transfers.export({ ...base, format, audio, watermarks: marks }, dir)
+    const job = await jobs.active.get(result.jobId).done
+    assert.equal(job.status, 'done', job.message)
+    if (format === 'copy' && marks.length) {
+      assert.equal(result.format, 'h264')
+      assert.match(job.message, /重新编码/)
+    } else assert.equal(result.format, format)
+    assert.equal(path.extname(job.path), expectedExt)
+    const info = JSON.parse(await run(media.component('ffprobe'), ['-v', 'error', '-show_streams', '-of', 'json', job.path]))
+    const video = info.streams.find(s => s.codec_type === 'video')
+    assert.equal(video.codec_name, codec)
+    if (format === 'prores') {
+      assert.equal(video.profile, 'HQ')
+      assert.equal(video.pix_fmt, 'yuv422p10le')
+    }
+    assert.equal(info.streams.find(s => s.codec_type === 'audio')?.codec_name, aCodec)
+    await run(media.component('ffmpeg'), ['-v', 'error', '-xerror', '-i', job.path, '-f', 'null', '-'])
+    await retain(job.path, format + (audio ? '-audio' : '-muted') + (marks.length ? '-filtered' : '') + expectedExt)
+  }
+})

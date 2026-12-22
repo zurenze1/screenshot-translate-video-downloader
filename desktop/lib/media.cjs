@@ -142,15 +142,34 @@ class Media {
     return { width: rotated ? video.height : video?.width, height: rotated ? video.width : video?.height,
       codec: video?.codec_name, duration: Number(meta.format?.duration || video?.duration) || 0, audio }
   }
-  async encode(source, output, { signal, start = 0, end, duration, filters = [], audioOnly, progress } = {}) {
+  async encode(source, output, { signal, start = 0, end, duration, filters = [], audioOnly, progress,
+    audio = true, format = 'standard' } = {}) {
     const len = end == null ? duration : end - start
     const args = ['-nostdin', '-v', 'error', '-n', '-progress', 'pipe:1',
       ...(start ? ['-ss', start.toFixed(6)] : []), ...inputArgs(source),
       ...(end != null ? ['-t', len.toFixed(6)] : [])]
     if (audioOnly) args.push('-map', '0:a:0', '-vn', '-c:a', 'libmp3lame', '-q:a', '0')
-    else args.push('-map', '0:v:0', '-map', '0:a:0?', '-sn', '-dn', '-vf',
-      [...filters, 'pad=ceil(iw/2)*2:ceil(ih/2)*2'].join(','), '-c:v', 'libx264', '-preset', 'veryfast',
-      '-crf', '18', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart')
+    else {
+      args.push('-map', '0:v:0', '-sn', '-dn')
+      if (audio) args.push('-map', '0:a:0?')
+      else args.push('-an')
+      if (format === 'copy') {
+        check(!filters.length, '直接复制不能修改画面')
+        args.push('-c', 'copy', '-avoid_negative_ts', 'make_zero')
+      } else {
+        args.push('-vf', [...filters, 'pad=ceil(iw/2)*2:ceil(ih/2)*2'].join(','))
+        if (format === 'prores') {
+          args.push('-c:v', 'prores_ks', '-profile:v', '3', '-pix_fmt', 'yuv422p10le', '-vendor', 'apl0')
+          if (audio) args.push('-c:a', 'pcm_s16le')
+        } else {
+          const exact = format === 'h264'
+          args.push('-c:v', 'libx264', '-preset', exact ? 'slow' : 'veryfast',
+            '-crf', exact ? '12' : '18', '-pix_fmt', 'yuv420p', '-tag:v', 'avc1')
+          if (audio) args.push('-c:a', 'aac', '-b:a', exact ? '320k' : '192k')
+        }
+      }
+      if (format !== 'prores' && /\.(mp4|m4v|mov)$/i.test(output)) args.push('-movflags', '+faststart')
+    }
     await run(this.component('ffmpeg'), [...args, output], { signal, line: text => {
       const m = /^out_time_us=(\d+)$/.exec(text)
       if (m && len && progress) progress(Math.min(0.99, Number(m[1]) / (len * 1e6)))

@@ -10,17 +10,7 @@ permissions:
 
 jobs:
   build:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: macos-15
-            target: darwin-arm64
-          - os: macos-15-intel
-            target: darwin-x64
-          - os: windows-2025
-            target: win32-x64
-    runs-on: ${{ matrix.os }}
+    runs-on: windows-2025
     timeout-minutes: 45
     defaults:
       run:
@@ -35,42 +25,32 @@ jobs:
           package-manager-cache: false
       - name: Verify native target and release tag
         env:
-          EXPECTED: ${{ matrix.target }}
+          EXPECTED: win32-x64
         run: |
           node -e "const {strictEqual}=require('node:assert'); strictEqual(process.platform+'-'+process.arch,process.env.EXPECTED); if(process.env.GITHUB_REF_TYPE==='tag') strictEqual(process.env.GITHUB_REF_NAME,'v'+require('./package.json').version)"
       - name: Isolate Windows build and test data on D
-        if: runner.os == 'Windows'
         shell: pwsh
         run: |
           $root = "D:\Codex\Toolbox-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
           New-Item -Type Directory -Path "$root\Temp" -Force | Out-Null
           "TOOLBOX_SMOKE_DIR=$root" >> $env:GITHUB_ENV
+          "electron_config_cache=$root\Electron" >> $env:GITHUB_ENV
           "TEMP=$root\Temp" >> $env:GITHUB_ENV
           "TMP=$root\Temp" >> $env:GITHUB_ENV
-      - run: npm ci --no-audit --no-fund --ignore-scripts
-      - run: npm run prepare-vendor
-      - run: npm run check
-      - run: node --test test/backend.test.cjs
-      - run: npm run build
-      - name: Mount DMG, open ZIP and exercise the packaged app
-        if: runner.os == 'macOS'
-        shell: bash
+      - name: Verify Windows dependencies, sources and backend
+        shell: pwsh
         run: |
-          set -euo pipefail
-          cd dist
-          shasum -a 256 -c *.sha256
-          hdiutil verify *.dmg
-          mount="$RUNNER_TEMP/ToolboxMount"
-          mkdir -p "$mount"
-          hdiutil attach -readonly -nobrowse -mountpoint "$mount" *.dmg
-          codesign --verify --strict --deep "$mount/"*.app
-          hdiutil detach "$mount"
-          ditto -xk *.zip "$RUNNER_TEMP/ToolboxZip"
-          codesign --verify --strict --deep "$RUNNER_TEMP/ToolboxZip/"*.app
-          cd ..
-          npm run smoke -- "$RUNNER_TEMP/ToolboxZip/工具箱（双端版）.app/Contents/MacOS/工具箱（双端版）"
+          npm ci --no-audit --no-fund --ignore-scripts
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm run prepare-vendor
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm run check
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node --test test/backend.test.cjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node test/backend-windows.cjs
+      - run: npm run build
       - name: Install and exercise the Windows package
-        if: runner.os == 'Windows'
         shell: pwsh
         env:
           TOOLBOX_CAPTURE_TEST: ${{ runner.environment }}
@@ -85,16 +65,20 @@ jobs:
           $app = Get-Item "$dir\Toolbox.exe" -ErrorAction Stop
           $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
           if ($app.VersionInfo.ProductVersion -notin @($version, "$version.0")) { throw 'Incorrect installed version' }
+          if ($installer.VersionInfo.ProductName -ne '工具箱' -or $app.VersionInfo.ProductName -ne '工具箱') { throw 'Incorrect product name' }
+          $link = Join-Path ([Environment]::GetFolderPath('Programs')) '工具箱.lnk'
+          if (!(Test-Path -LiteralPath $link)) { throw 'Start menu shortcut missing' }
+          $shell = New-Object -ComObject WScript.Shell
+          if ($shell.CreateShortcut($link).TargetPath -ne $app.FullName) { throw 'Start menu shortcut points to wrong app' }
+          Write-Host "Verified product name and Start menu shortcut 工具箱"
           Write-Host "Installed $($installer.Name) to $($app.FullName) version $($app.VersionInfo.ProductVersion)"
           npm run smoke -- "$($app.FullName)"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: toolbox-${{ matrix.target }}
+          name: toolbox-win32-x64
           if-no-files-found: error
           compression-level: 0
           path: |
-            desktop/dist/Toolbox-*.dmg
-            desktop/dist/Toolbox-*.zip
             desktop/dist/Toolbox-*.exe
             desktop/dist/Toolbox-*.sha256
 
@@ -108,8 +92,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: toolbox-*
-          merge-multiple: true
+          name: toolbox-win32-x64
           path: packages
       - name: Verify assets and publish this tag
         working-directory: packages
@@ -117,14 +100,20 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          cat Toolbox-*.sha256 > SHA256SUMS.txt
-          sha256sum --check --strict SHA256SUMS.txt
           version="${GITHUB_REF_NAME#v}"
-          assets=(Toolbox-"$version"-darwin-{arm64,x64}.{dmg,zip} Toolbox-"$version"-win32-x64.exe)
-          test "$(wc -l < SHA256SUMS.txt)" -eq 5
-          for file in "${assets[@]}"; do test -s "$file"; grep -Fq "  $file" SHA256SUMS.txt; done
+          win="Toolbox-$version-win32-x64.exe"
+          mac="Toolbox-3.3.6-mac-arm64.zip"
+          hash="6422a04178858d0e70ccfa168f8024ba7cc8a9d14ad05caddc0bd39cda5cd472"
+          gh release download v3.3.6 --repo "$GITHUB_REPOSITORY" --dir original --pattern "$mac" --pattern SHA256SUMS.txt
+          (cd original && echo "$hash  $mac" | sha256sum --check --strict - && grep -Fx "$hash  $mac" SHA256SUMS.txt)
+          mv "original/$mac" .
+          test -s "$win"
+          grep -E "^[0-9a-f]{64}  Toolbox-[0-9.]+-win32-x64[.]exe$" "Toolbox-$version-win32-x64.sha256" > SHA256SUMS.txt
+          echo "$hash  $mac" >> SHA256SUMS.txt
+          test "$(wc -l < SHA256SUMS.txt)" -eq 2
+          sha256sum --check --strict SHA256SUMS.txt
           repo="https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME"
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
-            --title "工具箱（双端版） $version" \
-            --notes "Windows 选 win32-x64.exe，苹果芯片 Mac 选 darwin-arm64，Intel Mac 选 darwin-x64。Mac 为临时签名，未公证。Windows 未签名。请核对 SHA256SUMS.txt。[安装与权限]($repo/docs/desktop.md) · [第三方许可、对应源码与构建资料]($repo/THIRD_PARTY_NOTICES.md)" \
-            "${assets[@]}" SHA256SUMS.txt
+            --title "工具箱 · Windows $version 和 Mac 3.3.6" \
+            --notes "Windows 64 位电脑下载 $win，双击安装。苹果芯片 Mac 下载 $mac，解压后拖入应用程序。Mac 沿用 3.3.6 原包，已安装的用户无需替换。Mac 需 macOS 14 或更新版本，录屏需 macOS 15，视频组件需另装。Windows 未签名，Mac 为本地签名，未经公证。请核对 SHA256SUMS.txt。[安装与权限]($repo/docs/desktop.md) · [Windows 组件与许可]($repo/THIRD_PARTY_NOTICES.md)" \
+            "$win" "$mac" SHA256SUMS.txt

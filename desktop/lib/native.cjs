@@ -127,22 +127,23 @@ async function selection(electron) {
 }
 function shortcuts(electron, ui, capture) {
   const result = {}
-  const navigate = page => { ui.show(); ui.emit('navigate', { page }) }
+  const navigate = page => ui.open({ page })
   const pages = { Z: 'relay', A: 'translate', V: 'download', C: 'clip', R: 'record' }
   const actions = {
     ...Object.fromEntries(Object.entries(pages).map(([key, page]) => [key, () => navigate(page)])),
     S: () => capture.begin({ mode: 'translate' }), X: () => capture.begin({ mode: 'screenshot' }),
+    E: () => ui.field.replace(),
     D: async () => {
       const value = await selection(electron)
-      navigate('translate')
-      ui.emit('capture-translated', value)
+      await navigate('translate')
+      ui.send('translate', 'capture-translated', value)
     }
   }
   for (const [key, action] of Object.entries(actions)) {
     try {
       result[key] = electron.globalShortcut.register('Alt+' + key, async () => {
         if (capture.current) return
-        try { await action() } catch (e) { ui.show(); ui.emit('error', { message: e.message }) }
+        try { await action() } catch (e) { ui.error(e, 'translate') }
       })
     } catch { result[key] = false }
   }

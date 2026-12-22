@@ -20,11 +20,13 @@
     Math.ceil(bytes / 1024) + ' KB' : (bytes / 1048576).toFixed(1) + ' MB';
   function controls() {
     const n = selected.size;
-    $('count').textContent = n ? '已选 ' + n + ' 项' : '全选';
-    $('selectAll').indeterminate = n > 0 && n < visible.length;
-    $('selectAll').checked = n > 0 && n === visible.length;
+    $('count').textContent = '共 ' + files.length + ' 项 · 当前 ' + visible.length + ' 项' +
+      (n ? ' · 已选 ' + n + ' 项' : '') + (working ? ' · 处理中…' : '');
     $('selectAll').disabled = !visible.length;
-    for (const id of ['open','copy','export','sendEagle','trash']) $(id).disabled = working || !n || (id === 'open' && n !== 1);
+    $('selectAll').textContent = n && n === visible.length ? '取消全选' : '全选';
+    for (const id of ['copy','export','sendEagle','trash','reveal']) $(id).disabled = working || !n;
+    $('relayTranslate').disabled = working || (selection()[0] || visible[0])?.kind !== 'image';
+    $('clearAll').disabled = working || !files.length;
     $('import').disabled = working;
     for (const tile of $('gallery').querySelectorAll('.tile')) tile.setAttribute('aria-pressed',String(selected.has(tile.dataset.id)));
   }
@@ -34,7 +36,7 @@
     controls();
   }
   function draw() {
-    const filter = $('filter').value.trim().toLowerCase(), kind = $('kind').value;
+    const filter = $('filter').value.trim().toLowerCase(), kind = $('kind').querySelector('[aria-pressed=true]').value;
     visible = files.filter(f => f.name.toLowerCase().includes(filter) &&
       (!kind || kind === (['image','video'].includes(f.kind) ? f.kind : 'file')));
     const valid = new Set(visible.map(f => f.id));
@@ -65,6 +67,7 @@
           const start = visible.findIndex(f => f.id === anchor);
           for (const f of visible.slice(Math.min(start,index),Math.max(start,index)+1)) selected.add(f.id);
         } else {
+          if (!e.ctrlKey && !e.metaKey) selected.clear();
           if (selected.has(file.id)) selected.delete(file.id);
           else selected.add(file.id);
           anchor = file.id;
@@ -74,19 +77,30 @@
       tile.ondblclick = () => run(null, () => invoke('relay.open',{id:file.id}));
       tile.ondragstart = e => {
         e.preventDefault();
-        run(null, () => invoke('relay.drag',{id:file.id}));
+        if (!selected.has(file.id)) {
+          selected.clear();
+          selected.add(file.id);
+          controls();
+        }
+        run(null, () => invoke('relay.drag',{id:file.id,ids:ids()}));
       };
       $('gallery').append(tile);
     }
-    if (!visible.length) $('gallery').append(ui.empty(files.length ? '没有匹配的素材' : '把图片、视频或文件拖到这里，或点击“导入文件”'));
-    $('relayHint').textContent = files.length ? '显示 ' + visible.length + ' / ' + files.length + ' 项　单击多选，双击打开，拖到其他应用即可使用' : '中转站保存副本，原文件仍在原处。';
+    $('relayEmpty').hidden = !!visible.length;
+    $('relayEmpty').querySelector('h2').textContent = files.length ? '这里还没有匹配的文件' : '把手边的素材，先放在这里。';
+    $('relayEmpty').querySelector('small').textContent = files.length ? '换个分类，或试试其他关键词。' : '拖入文件 / 视频，或点击「添加文件」。';
+    const mac = ui.state.platform === 'darwin';
+    $('relayHint').textContent = visible.length + ' / ' + files.length + '　拖入文件保存副本 · 框选或 ' +
+      (mac ? '⌘' : 'Ctrl') + ' 点选后一起拖出 · 双击打开 · Delete 移到' + (mac ? '废纸篓' : '回收站');
     controls();
   }
   function replace(items) {
     if (!Array.isArray(items)) return;
     revision++;
     files = items;
-    $('heroInfo').textContent = files.length ? '已收好 ' + files.length + ' 份素材' : '集中管理截图、录屏和文件';
+    $('heroInfo').textContent = files.length ? '中转站 · ' + files.length + ' 项素材，随时可取。' : '中转站已准备好，拖入文件就能开始。';
+    $('badge').hidden = !files.length;
+    $('badge').textContent = files.length > 99 ? '99+' : String(files.length);
     draw();
   }
   ui.refreshRelay = async () => {
@@ -97,8 +111,49 @@
   ui.enter.relay = ui.refreshRelay;
   ui.leave.relay = () => { thumbs.disconnect(); $('gallery').replaceChildren(); };
   window.addEventListener('focus', () => { if (ui.page === 'relay' && !working) run(null,ui.refreshRelay); });
-  $('filter').oninput = $('kind').onchange = draw;
-  $('selectAll').onchange = e => setAll(e.target.checked);
+  $('filter').oninput = draw;
+  $('kind').onclick = e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    for (const item of $('kind').children) item.setAttribute('aria-pressed',String(item === b));
+    draw();
+  };
+  $('selectAll').onclick = () => setAll(selected.size !== visible.length);
+  const zone = $('dropRelay'), band = $('band');
+  let marquee = null;
+  function bandPoint(e) {
+    const r = zone.getBoundingClientRect();
+    return {x:e.clientX - r.left, y:e.clientY - r.top + zone.scrollTop};
+  }
+  zone.onpointerdown = e => {
+    if (e.button !== 0 || e.target.closest('.tile') || !visible.length || e.offsetX >= zone.clientWidth) return;
+    zone.setPointerCapture(e.pointerId);
+    if (!e.metaKey && !e.ctrlKey && !e.shiftKey) setAll(false);
+    marquee = { ...bandPoint(e), base:new Set(selected) };
+  };
+  zone.onpointermove = e => {
+    if (!marquee) return;
+    const bounds = zone.getBoundingClientRect();
+    if (e.clientY > bounds.bottom - 12) zone.scrollTop += 14;
+    if (e.clientY < bounds.top + 12) zone.scrollTop -= 14;
+    const p = bandPoint(e);
+    const x = Math.max(0,Math.min(p.x,marquee.x)), y = Math.max(0,Math.min(p.y,marquee.y));
+    const right = Math.min(zone.clientWidth-2,Math.max(p.x,marquee.x));
+    const bottom = Math.min($('gallery').scrollHeight,Math.max(p.y,marquee.y));
+    Object.assign(band.style,{left:x+'px',top:y+'px',width:(right-x)+'px',height:(bottom-y)+'px'});
+    band.hidden = false;
+    const r = band.getBoundingClientRect();
+    selected.clear();
+    for (const tile of $('gallery').children) {
+      const t = tile.getBoundingClientRect();
+      if (marquee.base.has(tile.dataset.id) || (t.top < r.bottom && t.bottom > r.top && t.left < r.right && t.right > r.left)) selected.add(tile.dataset.id);
+    }
+    controls();
+  };
+  zone.onpointerup = zone.onpointercancel = zone.onlostpointercapture = () => {
+    marquee = null;
+    band.hidden = true;
+  };
   document.addEventListener('keydown',e => {
     if (ui.page !== 'relay' || e.target.matches('input,textarea,select') || $('confirmDialog').open) return;
     if ((e.metaKey || e.ctrlKey) && ['a','c'].includes(e.key.toLowerCase())) {
@@ -117,9 +172,14 @@
     finally { working = false; controls(); }
   }
   const importFiles = paths => relayTask(async () => replace(await invoke('relay.import', paths ? { paths } : {})));
-  ui.drop('relay',files => importFiles(ui.paths(files)));
+  for (const id of ['relay','relayEntry','floatingEntry']) ui.drop(id,files => importFiles(ui.paths(files)));
   action('import',() => importFiles(),controls);
-  action('open',() => invoke('relay.open',{id:ids()[0]}),controls);
+  action('reveal',() => invoke('relay.reveal',{id:ids()[0]}),controls);
+  action('relayTranslate',() => relayTask(async ids => {
+    notice('正在本机识字并翻译…');
+    await invoke('relay.translate',{id:ids[0] || visible[0].id});
+    notice('');
+  }),controls);
   action('copy',() => relayTask(async ids => {
     await invoke('relay.copy',{ids});
     notice('已复制 ' + ids.length + ' 项');
@@ -128,17 +188,19 @@
     const result = await invoke('relay.export',{ids});
     if (!result.cancelled) notice('已导出 ' + (Array.isArray(result.saved) ? result.saved.length : result.saved) + ' 项');
   }),controls);
-  action('trash',() => relayTask(async ids => {
+  async function trashItems(ids) {
     const trash = ui.state.platform === 'darwin' ? '废纸篓' : '回收站';
     if (await ask('将 ' + ids.length + ' 项移到' + trash + '？','只移走中转站里的副本，原文件不受影响。','移到' + trash)) {
       replace(await invoke('relay.trash',{ids}));
       notice('已移到' + trash);
     }
-  }),controls);
+  }
+  action('trash',() => relayTask(trashItems),controls);
+  action('clearAll',() => relayTask(() => trashItems(files.map(f => f.id))),controls);
 
   // Maintain distinct drafts across folder refreshes and partial imports.
   const drafts = new Map();
-  let batch = [], importing = false, loadingFolders = false;
+  let batch = [], importing = false, loadingFolders = false, batchRevision = 0;
   const eagleState = () => {
     $('folders').disabled = loadingFolders || importing;
     $('readFolders').disabled = loadingFolders || importing;
@@ -171,10 +233,13 @@
     } finally { loadingFolders = false; eagleState(); }
   }
   action('readFolders',readFolders,eagleState);
-  $('sendEagle').onclick = () => ui.navigate('eagle');
-  ui.enter.eagle = async () => {
-    if (importing || loadingFolders) return;
-    const items = selection();
+  action('sendEagle',() => ui.navigate('eagle',{ids:ids()}),controls);
+  ui.enter.eagle = async ({ids:requested} = {}) => {
+    if (importing || (!requested && batch.length)) return;
+    const ticket = ++batchRevision;
+    const included = new Set(requested || []);
+    const items = included.size ? (await invoke('relay.list')).filter(item => included.has(item.id)) : [];
+    if (ticket !== batchRevision) return;
     batch = [];
     $('eagleFiles').replaceChildren();
     for (const file of items) {
@@ -194,7 +259,7 @@
       eagleState();
       return;
     }
-    await readFolders();
+    if (!loadingFolders) await readFolders();
   };
   action('eagleImport',async () => {
     const pending = batch.filter(i => !i.done);
@@ -231,9 +296,11 @@
     $('direction').lastChild.textContent = target === 'en' ? '中文 → 英文' : '英文 → 中文';
   }
   function resultStatus(text, error = false) {
-    $('translationStatus').textContent = text;
+    $('translationStatus').textContent = text || '本机识字，文字发送至网络翻译服务。';
     $('translationStatus').classList.toggle('error',error);
-    $('characters').textContent = source.value.length + ' 字';
+    $('characters').textContent = source.value ? source.value.length + ' 字' : '';
+    $('clearText').hidden = !source.value;
+    $('speakText').disabled = !source.value.trim();
     $('copyText').disabled = !output.value;
   }
   function invalidate() {
@@ -260,8 +327,8 @@
         if (image.size > 50 * 1024 * 1024) throw Error('图片过大，请选择小于 50 MB 的图片。');
         const imageData = await dataUrl(image);
         if (ticket !== request) return;
-        value = await invoke('translate.image',{imageData,target:manual ? target : undefined});
-      } else value = await invoke('translate.text',{text,target});
+        value = await invoke('translate.image',{imageData,target:manual ? target : undefined,engine:$('engine').value});
+      } else value = await invoke('translate.text',{text,target,engine:$('engine').value});
       if (ticket === request) accept(value);
     } catch (err) { if (ticket === request) resultStatus(message(err),true); }
   }
@@ -289,11 +356,28 @@
     translate(invalidate());
   };
   $('translateNow').onclick = () => translate(invalidate());
-  $('imagePick').onclick = () => $('ocrFile').click();
-  $('ocrFile').onchange = e => {
-    const file = e.target.files[0];
-    if (file) translate(invalidate(),file);
-    e.target.value = '';
+  $('engine').onchange = () => translate(invalidate());
+  action('captureTranslate',async () => {
+    captureRequest = request;
+    await invoke('capture.begin',{mode:'translate',engine:$('engine').value,target:manual ? target : undefined});
+  });
+  $('speakText').onclick = () => {
+    if (speechSynthesis.speaking) return speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(source.value);
+    utterance.lang = target === 'en' ? 'zh-CN' : 'en-US';
+    utterance.onstart = () => { $('speakText').textContent = '停止朗读'; };
+    utterance.onend = () => { $('speakText').textContent = '朗读原文'; };
+    utterance.onerror = e => {
+      utterance.onend();
+      if (!['canceled','interrupted'].includes(e.error)) notice('无法朗读，请检查系统语音包。',true);
+    };
+    speechSynthesis.speak(utterance);
+  };
+  source.onkeydown = e => {
+    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && !e.isComposing) {
+      e.preventDefault();
+      translate(invalidate());
+    }
   };
   window.addEventListener('paste',e => {
     if (ui.page !== 'translate') return;
@@ -311,23 +395,37 @@
     await navigator.clipboard.writeText(output.value);
     notice('已复制译文');
   },() => { $('copyText').disabled = !output.value; });
-  ui.enter.translate = () => source.focus();
-  action('captureTranslate',async () => {
-    await invoke('capture.begin',{mode:'translate',target:manual ? target : undefined});
-  });
-  const navigate = ui.events.navigate;
-  ui.events.navigate = e => {
-    // The host navigates here when the overlay closes, before OCR starts.
-    // New edits made during recognition have priority over its late result.
-    if (e.page === 'translate') captureRequest = request;
-    navigate(e);
+  let initialized = false;
+  ui.enter.translate = e => {
+    if (!initialized) {
+      const names = {auto:'自动',bing:'必应翻译',google:'谷歌翻译',mymemory:'MyMemory'};
+      const engines = ui.state.translationEngines || ['auto'];
+      $('engine').replaceChildren(...engines.map(key => new Option(names[key] || key,key)));
+      resultStatus('');
+      initialized = true;
+    }
+    if (e.target === 'en') {
+      manual = true;
+      target = 'en';
+      direction(source.value);
+    }
+    captureRequest = request;
+    source.focus();
   };
+  ui.leave.translate = () => {
+    if (window.speechSynthesis?.speaking) window.speechSynthesis.cancel();
+  };
+  ui.drop('translate',files => {
+    const file = files.find(file => file.type.startsWith('image/'));
+    if (!file) throw Error('请拖入一张图片。');
+    return translate(invalidate(),file);
+  });
   ui.events['capture-translated'] = e => {
     const outdated = captureRequest != null && captureRequest !== request;
     captureRequest = null;
     if (outdated) return;
     invalidate();
     accept(e);
-    ui.navigate('translate');
+    source.focus();
   };
 })();

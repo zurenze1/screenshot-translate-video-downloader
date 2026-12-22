@@ -7,6 +7,14 @@
     .replace(/^Error invoking remote method '[^']+':\s*/, '').replace(/^Error:\s*/, '');
   let timer;
   function notice(value, error = false) {
+    if (window.ui?.page === 'floating') {
+      const b = $('floatingEntry');
+      b.title = value || '点击打开工具箱，拖动调整位置，右键查看更多';
+      b.classList.toggle('warning',!!error);
+      clearTimeout(timer);
+      if (value) timer = setTimeout(() => notice(''),6000);
+      return;
+    }
     const box = $('notice');
     box.hidden = !value;
     box.classList.toggle('error', error);
@@ -58,7 +66,7 @@
   };
   const ui = window.ui = {
     $, capture, invoke, notice, fail, run, ask, el, btn, message,
-    state: {}, page: 'home', enter: {}, leave: {}, events: {}, guards: [],
+    state: {}, page: null, enter: {}, leave: {}, events: {},
     action(id, fn, update) { $(id).onclick = () => run($(id), fn, update); },
     drop(id, callback) {
       const target = $(id);
@@ -88,13 +96,13 @@
   const symbols = {
     home:'M3 10 12 3l9 7v10H3z M9 20v-7h6v7',
     box:'M3 8h18v12H3z M8 8V4h8v4 M3 12q9 4 18 0 M12 12v4',
-    relay:'M3 13 6 4h12l3 9v7H3z M3 13h5l1 3h6l1-3h5',
+    relay:'M7 7H6l-3 7v6h18v-6l-3-7h-1 M3 14h5l1.5 3h5l1.5-3h5 M12 2v10m-4-4 4 4 4-4',
     scan:'M3 9V4h5m8 0h5v5m0 6v5h-5m-8 0H3v-5m5-3h8',
     image:'M3 4h18v16H3z M3 17l6-6 4 4 3-3 5 5 M16 8h.1',
     translate:'M2 6h12M8 3v3M5 9l6 7 M12 6Q11 13 3 17m9 4 5-13 5 13m-8-4h6',
     download:'M12 3v12m-5-5 5 5 5-5 M4 15v5h16v-5',
     clip:'M8 7a3 3 0 1 1-6 0 3 3 0 1 1 6 0m0 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0M8 8l13 12M8 16 21 4',
-    record:'M3 5h13v14H3z M16 10l6-4v12l-6-4z',
+    record:'M22 12A10 10 0 1 1 2 12a10 10 0 0 1 20 0 M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0',
     stop:'M5 5h14v14H5z', plus:'M4 12h16M12 4v16',
     folder:'M3 5h7l2 3h9v12H3z M3 11h18',
     file:'M5 3h9l5 5v13H5z M14 3v6h5 M9 13h6m-6 4h5',
@@ -125,78 +133,59 @@
     return box;
   };
   for (const node of document.querySelectorAll('[data-icon]')) node.prepend(ui.icon(node.dataset.icon));
-  const pages = {
-    home: '首页', relay:'中转站', translate:'翻译框', download:'视频素材采集', clip:'片段截取',
-    record:'录屏', eagle:'存入 Eagle', tools:'自定义工具', settings:'设置与权限', jobs:'任务记录'
+  // Swift tool panels use a small heading, a serif title and a one-line hint.
+  const headers = {
+    translate:['01 / 即时翻译','看懂，再继续。','粘贴文字或拖入图片，自动中英互译。'],
+    relay:['RELAY / 素材中转站','先放这里，等会儿接着用。','截图自动收集 · 文件与视频拖入 · 保存副本，原件不动'],
+    download:['03 / 视频素材采集','把灵感，存到手边。','粘贴作品链接，选择画质和保存位置。'],
+    clip:['04 / 片段截取','好动效，只留那几秒。','预览后选起止点，字幕、水印和保存位置由你决定。'],
+    record:['CAPTURE / 录屏','把需要的画面，留在手边。','本机录制 · 区域、屏幕或窗口 · 声音独立选择'],
+    eagle:['COLLECT / EAGLE','选好位置，再收进素材库。','本机连接 Eagle · 可逐项命名 · 中转站原件保留'],
+    tools:['工具箱','添加工具','选择常用的应用和网页，放在工具箱里。'],
+    settings:['工具箱','设置与权限','管理截图收集、系统权限、快捷键与内置组件。'],
+    jobs:['工具箱','任务记录','查看下载与导出进度，打开已保存的文件。']
   };
-  const cards = {
-    scan:['截图','框选画面存入中转站'], translate:['翻译框','中英互译与图片识字'],
-    download:['视频素材采集','选择画质或仅存音频'], clip:['片段截取','截取片段，处理字幕和水印'],
-    record:['录屏','录制屏幕、窗口或区域'], eagle:['存入 Eagle','整理素材并导入本机库']
-  };
-  const keys = { relay:'Z', scan:'X', translate:'A', download:'V', clip:'C', record:'R' };
-  const shortcuts = { Z:'中转站', A:'翻译框', D:'翻译选中文字', S:'截图翻译', X:'截图', V:pages.download, C:'片段截取', R:'录屏' };
-  function keyName(k) { return (ui.state.platform === 'darwin' ? '⌥' : 'Alt+') + k; }
+  const shortcuts = { Z:'中转站', A:'翻译框', D:'翻译选中文字', S:'截图翻译', E:'输入框转英文',
+    X:'截图', V:'视频素材采集', C:'片段截取', R:'录屏' };
   function hotkeys() {
     return Object.entries(ui.state.shortcuts || ui.state.permissions?.shortcuts || {}).map(([k,v]) => [k.slice(-1).toUpperCase(),v]);
   }
+  function keyName(key) { return (ui.state.platform === 'darwin' ? '⌥ ' : 'Alt+') + key; }
+  function card(title,detail,symbol,key) {
+    const b = el('button',null,'card');
+    const top = el('div',null,'row');
+    top.append(ui.icon(symbol),el('kbd',key));
+    b.append(top,el('strong',title),el('small',detail));
+    return b;
+  }
   function navigation() {
-    $('nav').replaceChildren();
-    $('cards').replaceChildren();
     const active = new Map(hotkeys());
-    for (const page of ['home','relay','translate','download','clip','record','eagle']) {
-      const b = el('button', pages[page]);
-      b.dataset.page = page;
-      b.prepend(ui.icon(page === 'eagle' ? 'folder' : page));
-      if (active.get(keys[page])) b.append(el('kbd', keyName(keys[page])));
-      $('nav').append(b);
-    }
-    for (const [page,[title,hint]] of Object.entries(cards)) {
-      const b = el('button', null, 'card');
-      if (page === 'scan') b.dataset.mode = 'screenshot';
-      else b.dataset.page = page;
-      const top = el('div', null, 'row');
-      top.append(iconBox(page === 'eagle' ? 'folder' : page));
-      if (active.get(keys[page])) top.append(el('kbd',keyName(keys[page])));
-      b.append(top, el('strong',title), el('small',hint));
+    const hint = key => active.get(key) ? keyName(key) : '';
+    $('cards').replaceChildren();
+    const cards = [
+      ['translate','翻译框','文字、截图，中英互译','translate','A'],
+      ['download','视频素材采集','解析链接，选择画质','download','V'],
+      ['clip','片段截取','只留需要的几秒','clip','C'],
+      ['record','录屏','区域录制，声音独立选择','record','R'],
+      ['eagle','存入 Eagle','从中转站选择素材并归档','relay','']
+    ];
+    for (const [page,title,detail,symbol,key] of cards) {
+      const b = card(title,detail,symbol,hint(key) || (page === 'eagle' ? '中转站' : '打开'));
+      b.dataset.tool = page;
       $('cards').append(b);
     }
-    for (const b of document.querySelectorAll('aside button')) {
-      b.title = pages[b.dataset.page];
-      b.setAttribute('aria-label', b.title);
-    }
-    highlight();
+    $('relayKey').textContent = (hint('Z') + '　↗').trim();
+    $('shotKey').textContent = hint('X');
+    $('fieldKey').textContent = hint('E');
   }
-  function highlight() {
-    for (const b of document.querySelectorAll('aside [data-page], header [data-page]')) {
-      if (b.dataset.page === ui.page) b.setAttribute('aria-current','page');
-      else b.removeAttribute('aria-current');
-    }
-  }
-  ui.navigate = page => {
-    if (!Object.hasOwn(pages,page) || $('confirmDialog').open) return false;
-    if (ui.page !== page) {
-      if (ui.guards.some(guard => !guard(page))) return false;
-      ui.leave[ui.page]?.();
-      $(ui.page).hidden = true;
-      notice('');
-      ui.page = page;
-      $(page).hidden = false;
-      $('title').textContent = pages[page];
-      $('title').focus({preventScroll:true});
-      document.querySelector('main').scrollTop = 0;
-      highlight();
-    }
-    if (ui.enter[page]) run(null,ui.enter[page]);
-    return true;
-  };
-  ui.events.navigate = e => ui.navigate(e.page);
+  ui.navigate = (page,payload={}) => invoke('app.openTool',{page,...payload});
+  ui.events.navigate = () => {};
   ui.events.error = e => fail(e.message);
   document.addEventListener('click', e => {
     const b = e.target.closest('button');
     if (!b || b.disabled) return;
-    if (b.dataset.page) ui.navigate(b.dataset.page);
-    if (b.dataset.mode) run(b, () => invoke('capture.begin',{ mode:b.dataset.mode }));
+    if (b.dataset.tool) run(b,() => ui.navigate(b.dataset.tool === 'eagle' ? 'relay' : b.dataset.tool));
+    if (b.dataset.mode) run(b,() => invoke('capture.begin',{mode:b.dataset.mode}));
   });
   for (const event of ['dragover','drop']) window.addEventListener(event,e => e.preventDefault());
   function tools(items) {
@@ -205,25 +194,29 @@
     $('toolList').replaceChildren();
     for (const tool of items) {
       const open = () => invoke('tools.open',{id:tool.id});
-      const pin = btn('',open,'card');
-      pin.append(iconBox(tool.url ? 'right' : 'box'),el('strong',tool.name));
-      $('pins').append(pin);
-      const line = el('div',null,'line');
-      const info = el('div',null,'grow');
-      info.append(el('h3',tool.name),el('small',tool.url || tool.path || '本机应用'));
-      line.append(info,btn('打开',open),btn('移除',async () => {
-        if (await ask('移除“' + tool.name + '”？','只移除工具箱中的入口。','移除')) tools(await invoke('tools.remove',{id:tool.id}));
-      },'danger'));
-      $('toolList').append(line);
+      if (ui.page === 'home') {
+        const pin = card(tool.name,tool.url ? '常用网页' : '我的应用',tool.url ? 'right' : 'box','打开');
+        pin.title = tool.name;
+        pin.onclick = () => run(pin,open);
+        $('pins').append(pin);
+      } else if (ui.page === 'tools') {
+        const line = el('div',null,'line');
+        const info = el('div',null,'grow');
+        info.append(el('h3',tool.name),el('small',tool.url || tool.path || '本机应用'));
+        line.append(info,btn('打开',open),btn('移除',async () => {
+          if (await ask('移除“' + tool.name + '”？','只移除工具箱中的入口。','移除')) tools(await invoke('tools.remove',{id:tool.id}));
+        },'danger'));
+        $('toolList').append(line);
+      }
     }
-    if (!items.length) $('pins').append(btn('添加常用应用或网站',() => ui.navigate('tools'),'empty'));
   }
   $('toolUrl').oninput = () => { $('addTool').lastChild.textContent = $('toolUrl').value.trim() ? '添加网站' : '选择本机应用'; };
   ui.action('addTool',async () => {
     const name = $('toolName').value.trim(), url = $('toolUrl').value.trim();
     if (url && !(/^https?:\/\//i.test(url) && URL.canParse(url))) throw Error('请填写以 http:// 或 https:// 开头的完整网址。');
+    const before = ui.state.tools.length;
     const items = await invoke('tools.add',{name,url});
-    if (!Array.isArray(items) || items.length === ui.state.tools.length) return;
+    if (!Array.isArray(items) || items.length === before) return;
     tools(items);
     $('toolName').value = $('toolUrl').value = '';
     $('toolUrl').oninput();
@@ -262,30 +255,174 @@
       const next = await invoke('app.settings',{[key]:desired});
       if (next[key] !== desired) throw Error('设置没有生效，请重新检查。');
       ui.state.settings[key] = next[key];
-    },() => { input.checked = !!ui.state.settings?.[key]; });
+    },() => {
+      input.checked = !!ui.state.settings?.[key];
+      if (key === 'alwaysOnTop') input.nextElementSibling.textContent = input.checked ? '已固定' : '固定';
+    });
   }
-  async function load() {
-    ui.state = await invoke('app.state');
-    tools(ui.state.tools || []);
-    navigation();
-    settings();
+  function renderAvatar(url) {
+    ui.state.avatarUrl = url || '';
+    document.documentElement.classList.toggle('customAvatar',!!url);
+    for (const art of document.querySelectorAll('#floatingEntry .art')) {
+      art.replaceChildren($('mark').content.cloneNode(true));
+      if (!url) continue;
+      const img = el('img');
+      img.draggable = false;
+      img.alt = '';
+      img.onload = () => { if (ui.state.avatarUrl === url) art.replaceChildren(img); };
+      img.src = url;
+    }
+  }
+  function updateClock() {
+    const now = new Date();
+    const parts = Object.fromEntries(new Intl.DateTimeFormat('zh-CN',{
+      timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit',weekday:'long',
+      hour:'2-digit',minute:'2-digit',hourCycle:'h23'
+    }).formatToParts(now).map(({type,value}) => [type,value]));
+    $('beijingClock').textContent = '北京时间 · ' + [parts.year,parts.month,parts.day].join('.') + ' ' +
+      parts.weekday + ' ' + parts.hour + ':' + parts.minute;
+    $('beijingClock').dateTime = now.toISOString();
+  }
+  let clockTimer;
+  ui.enter.home = () => {
+    clearInterval(clockTimer);
+    updateClock();
+    clockTimer = setInterval(updateClock,10000);
+    return ui.refreshRelay();
+  };
+  ui.leave.home = () => clearInterval(clockTimer);
+  ui.action('moreButton',() => invoke('app.showMenu',{kind:'more'}));
+  ui.action('chooseAvatar',async () => {
+    const result = await invoke('app.chooseAvatar',{reset:false});
+    if (!result.cancelled) renderAvatar(result.avatarUrl);
+  });
+  ui.action('quickEnglish',() => invoke('translate.field'));
+  function wireFloating() {
+    const b = $('floatingEntry');
+    let start, dragged, opening = false;
+    const move = phase => invoke('app.moveFloating',{phase}).catch(fail);
+    b.onpointerdown = e => {
+      if (!e.isPrimary || e.button !== 0) return;
+      start = { x:e.screenX, y:e.screenY, pointer:e.pointerId };
+      dragged = false;
+      b.setPointerCapture(e.pointerId);
+      move('start');
+    };
+    b.onpointermove = e => {
+      if (!start || e.pointerId !== start.pointer) return;
+      if (!dragged && Math.hypot(e.screenX-start.x,e.screenY-start.y) < 4) return;
+      dragged = true;
+      move('move');
+    };
+    b.onpointercancel = b.onlostpointercapture = b.onpointerup = e => {
+      if (!start || e.pointerId !== start.pointer) return;
+      if (e.type !== 'pointerup') dragged = true;
+      start = null;
+      move('end');
+    };
+    b.onclick = () => {
+      if (dragged || opening) return;
+      opening = true;
+      invoke('app.toggleToolbox').catch(fail).finally(() => { opening = false; });
+    };
+    b.oncontextmenu = e => {
+      e.preventDefault();
+      run(null,() => invoke('app.showMenu',{kind:'floating'}));
+    };
+    b.hidden = false;
+  }
+  function renderSettings(value) {
+    ui.state.settings = value || {};
+    for (const key of ['alwaysOnTop','watchScreenshots']) $(key).checked = !!ui.state.settings[key];
+    $('alwaysOnTop').nextElementSibling.textContent = $('alwaysOnTop').checked ? '已固定' : '固定';
     ui.showDirs?.();
   }
+  ui.action('refreshSettings',async () => {
+    ui.state = await invoke('app.state');
+    settings();
+    notice('已重新检查');
+  });
   ui.enter.settings = async () => {
     ui.state.permissions = await invoke('app.permissions');
     settings();
   };
-  ui.action('refreshSettings',async () => { await load(); await ui.enter.settings(); notice('已重新检查'); });
-  document.addEventListener('DOMContentLoaded',async () => {
+  const jobPages = new Set(['jobs','download','clip']);
+  let visible = false;
+  function show(e) {
+    if (e.page !== ui.page) return;
+    const wasVisible = visible;
+    visible = true;
+    if (wasVisible && !e.ids && !e.url && !e.target && ui.page !== 'translate') return;
+    if (ui.enter[ui.page]) run(null,() => ui.enter[ui.page](e));
+    if (jobPages.has(ui.page) && ui.page !== 'jobs') run(null,ui.refreshJobs);
+  }
+  ui.events['window-shown'] = show;
+  ui.events['window-hidden'] = e => {
+    if (e.page !== ui.page) return;
+    visible = false;
+    ui.leave[e.page]?.();
+  };
+  ui.events['avatar-updated'] = e => { if (ui.page === 'floating') renderAvatar(e.avatarUrl); };
+  ui.events['tools-updated'] = e => {
+    if (['home','tools'].includes(ui.page)) tools(e.tools);
+  };
+  ui.events['settings-updated'] = e => renderSettings(e.settings);
+  function dispatch(e) {
+    if (!Object.hasOwn(ui.events,e.type)) return;
+    if (e.type === 'relay-updated' && (!['home','relay','floating'].includes(ui.page) || (ui.page === 'relay' && !visible))) return;
+    if (e.type === 'job-updated' && !jobPages.has(ui.page)) return;
+    if (e.type === 'capture-region' && ui.page !== 'record') return;
+    if (e.type === 'capture-translated' && ui.page !== 'translate') return;
+    run(null,() => ui.events[e.type](e));
+  }
+  function mount(state) {
+    ui.state = state;
+    const page = ui.page = state.windowMode;
+    if (!['floating','home'].includes(page) && !Object.hasOwn(headers,page)) throw Error('无法确定窗口类型，请重新启动工具箱。');
+    document.documentElement.dataset.window = page;
+    if (page === 'floating') renderAvatar(state.avatarUrl);
+    else for (const art of document.querySelectorAll('main .art')) art.replaceChildren($('leaf').content.cloneNode(true));
+    if (page === 'floating') {
+      wireFloating();
+      run(null,ui.refreshRelay);
+      return;
+    }
+    renderSettings(state.settings);
+    if (page === 'relay') {
+      $('reveal').textContent = state.platform === 'darwin' ? '在访达中显示' : '在文件夹中显示';
+      if (new Map(hotkeys()).get('X')) $('relayShot').querySelector('kbd').textContent = keyName('X');
+    }
+    if (page === 'home') navigation();
+    else {
+      if (page === 'translate' && new Map(hotkeys()).get('S')) $('captureTranslate').title = '截图翻译 ' + keyName('S');
+      const [heading,title,hint] = headers[page];
+      $('heading').textContent = heading;
+      $('title').textContent = title;
+      $('subtitleText').textContent = hint;
+      $('history').hidden = !['download','clip'].includes(page);
+      $('toolHeader').hidden = false;
+    }
+    if (['tools','home'].includes(page)) tools(state.tools || []);
+    if (page === 'settings') settings();
+    $(page).hidden = false;
     $('shell').hidden = false;
-    navigation();
-    if (!window.toolbox) return fail('桌面服务未连接，请从工具箱应用打开。');
-    window.toolbox.onEvent(e => {
-      if (Object.hasOwn(ui.events,e.type)) run(null,() => ui.events[e.type](e));
-    });
-    await run(null,load);
-    if (hotkeys().some(([,ok]) => !ok)) notice('部分快捷键注册失败，请在“设置与权限”中检查。',true);
-    run(null,ui.refreshJobs);
-    run(null,ui.refreshRelay);
+  }
+  document.addEventListener('keydown',e => {
+    if (e.key !== 'Escape' || e.isComposing || $('confirmDialog').open || ui.page === 'floating') return;
+    if (e.target.type === 'search' && e.target.value) return;
+    e.preventDefault();
+    run(null,() => invoke('app.hideWindow'));
   });
+  // The host can show a new tool as soon as loadFile completes. Capture payloads
+  // before awaiting state so the first clip link or Eagle selection isn't lost.
+  const queue = [];
+  let mounted = false;
+  if (!window.toolbox) return fail('桌面服务未连接，请从工具箱应用打开。');
+  window.toolbox.onEvent(e => mounted ? dispatch(e) : queue.push(e));
+  document.addEventListener('DOMContentLoaded',() => run(null,async () => {
+    mount(await invoke('app.state'));
+    mounted = true;
+    if (!queue.some(e => e.type === 'window-shown')) show({page:ui.page});
+    queue.splice(0).forEach(dispatch);
+  }));
 })();

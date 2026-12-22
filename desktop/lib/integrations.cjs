@@ -91,10 +91,50 @@ function splitText(text, max) {
   return result
 }
 
-async function translate({ text, target }, request = fetch) {
+const translationEngines = ['auto', 'bing', 'google', 'mymemory']
+
+// Match the existing Swift client. Use Bing's public translator page and
+// its own form for this translation only. No browser cookies are read.
+async function bing(text, target, request) {
+  const page = await request('https://www.bing.com/translator', { signal: AbortSignal.timeout(9000) })
+  check(page.ok, '必应翻译页面暂不可用')
+  const origin = new URL(page.url || 'https://www.bing.com').origin
+  check(/^https:\/\/(?:www|cn)\.bing\.com$/.test(origin), '必应翻译地址异常')
+  const html = await page.text()
+  const ig = /\bIG:\s*"([a-zA-Z0-9]+)"/.exec(html)?.[1]
+  const form = /params_AbusePreventionHelper\s*=\s*\[\s*(\d+),\s*"([^"]+)"/.exec(html)
+  const iid = /data-iid="([\w.]+)"/.exec(html)?.[1] || 'translator.5023'
+  check(ig && form, '必应翻译暂不可用，请稍后再试或选择其他引擎')
+  let result = '', count = 0
+  for (const part of splitText(text, 900)) {
+    const url = new URL('/ttranslatev3', origin)
+    url.search = new URLSearchParams({ isVertical: 1, IG: ig, IID: iid + '.' + (++count) })
+    const response = await request(url.href, { method: 'POST', redirect: 'error',
+      headers: { Referer: origin + '/translator' }, signal: AbortSignal.timeout(9000),
+      body: new URLSearchParams({ fromLang: 'auto-detect', to: target === 'en' ? 'en' : 'zh-Hans',
+        text: part, key: form[1], token: form[2] }) })
+    const data = await response.json()
+    check(!data?.ShowCaptcha, '必应要求人工验证，未获取到译文。请稍后重试或选择其他翻译引擎')
+    check(response.ok, '必应翻译请求失败')
+    const translated = data[0]?.translations?.[0]?.text
+    check(translated?.trim(), '必应没有返回译文')
+    result += translated
+  }
+  return { text: result, engine: '必应翻译' }
+}
+
+async function translate({ text, target, engine = 'auto' }, request = fetch) {
   check(typeof text === 'string' && text.trim().length > 0 && text.length <= 20000, '请输入 1 至 20000 字的文字')
   if (!target) target = /[\u3400-\u9fff]/.test(text) ? 'en' : 'zh-CN'
   check(['zh-CN', 'en'].includes(target), '请选择中文或英文')
+  check(translationEngines.includes(engine), '翻译引擎无效')
+  if (engine === 'bing') {
+    try { return await bing(text.trim(), target, request) }
+    catch (e) {
+      if (e.message?.startsWith('必应要求人工验证')) throw e
+      throw new Error('必应翻译暂时失败，请检查网络或选择其他引擎')
+    }
+  }
   const engines = new Set()
   async function get(url, params) {
     const res = await request(url + '?' + new URLSearchParams(params), { signal: AbortSignal.timeout(9000) })
@@ -103,24 +143,28 @@ async function translate({ text, target }, request = fetch) {
   }
   let result = ''
   for (const q of splitText(text.trim(), 1400)) {
-    try {
+    if (engine !== 'mymemory') try {
       const data = await get('https://translate.googleapis.com/translate_a/single',
         { client: 'gtx', sl: 'auto', tl: target, dt: 't', q })
       const translated = data[0].map(item => item[0]).join('')
       check(translated.trim(), '未获取到译文')
       result += translated
       engines.add('Google 翻译')
+      continue
     } catch {
-      try {
-        for (const part of splitText(q, 490)) {
-          const response = await get('https://api.mymemory.translated.net/get',
-            { q: part, langpair: target === 'en' ? 'zh-CN|en' : 'en|zh-CN' })
-          const value = response.responseData?.translatedText
-          check(Number(response.responseStatus) === 200 && value?.trim() && !/^MYMEMORY WARNING/i.test(value), '未获取到译文')
-          result += value
-        }
-        engines.add('MyMemory')
-      } catch { throw new Error('网络翻译暂时失败，请检查网络或稍后重试') }
+      if (engine === 'google') throw new Error('Google 翻译暂时失败，请检查网络或选择其他引擎')
+    }
+    try {
+      for (const part of splitText(q, 490)) {
+        const response = await get('https://api.mymemory.translated.net/get',
+          { q: part, langpair: target === 'en' ? 'zh-CN|en' : 'en|zh-CN' })
+        const value = response.responseData?.translatedText
+        check(Number(response.responseStatus) === 200 && value?.trim() && !/^MYMEMORY WARNING/i.test(value), '未获取到译文')
+        result += value
+      }
+      engines.add('MyMemory')
+    } catch {
+      throw new Error((engine === 'mymemory' ? 'MyMemory ' : '网络') + '翻译暂时失败，请检查网络或稍后重试')
     }
   }
   return { text: result, engine: [...engines].join(' / ') }
@@ -153,7 +197,7 @@ class Recognizer {
       }
     })
   }
-  async image({ paths, imageData, target }) {
+  async image({ paths, imageData, target, engine }) {
     let buffer
     if (Buffer.isBuffer(imageData)) buffer = imageData
     else if (imageData) {
@@ -167,7 +211,7 @@ class Recognizer {
       buffer = await fs.promises.readFile(paths[0])
     }
     const original = await this.read(buffer)
-    return { original, ...await translate({ text: original, target }) }
+    return { original, ...await translate({ text: original, target, engine }) }
   }
   async close() {
     const worker = this.worker
@@ -175,4 +219,4 @@ class Recognizer {
     await worker?.terminate()
   }
 }
-module.exports = { Eagle, Recognizer, translate, splitText }
+module.exports = { Eagle, Recognizer, translate, splitText, translationEngines }

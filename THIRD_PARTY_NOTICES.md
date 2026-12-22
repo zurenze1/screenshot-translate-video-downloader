@@ -1,13 +1,13 @@
-# 工具箱（双端版）第三方组件
+# 工具箱 Windows 版第三方组件
 
-应用自有代码采用 [MIT 许可](LICENSE)。以下组件保留各自许可，安装包内附许可正文。视频工具作为独立命令运行，未将它们的代码链接进工具箱。安装包的 `Resources`（Windows 为 `resources`）目录包含本文件和 `vendor`。
+应用自有代码采用 [MIT 许可](LICENSE)。以下组件保留各自许可，安装包内附许可正文。视频工具作为独立命令运行。Windows 安装目录中的 `resources` 包含本文件和 `vendor`。Mac 直接沿用[原版 3.3.6](https://github.com/zurenze1/screenshot-translate-video-downloader/releases/tag/v3.3.6)，未加入下列组件。
 
 | 组件与版本 | 许可、对应源码和构建资料 |
 | --- | --- |
 | [Electron 45.8.2](https://github.com/electron/electron/tree/v45.8.2) | MIT，Chromium 等组件分别适用其许可。参见随包的 Electron 及 Chromium 许可。 |
 | [yt-dlp 2026.12.12](https://github.com/yt-dlp/yt-dlp/releases/tag/2026.12.12) | [源码与构建脚本](https://github.com/yt-dlp/yt-dlp/tree/2026.12.12)为 Unlicense，官方独立可执行文件整体为 GPL-3.0-or-later，含 yt-dlp-ejs 等依赖。见 `licenses/yt-dlp-*` 和同目录 GPL 第三版全文。 |
 | [Deno 2.9.9](https://github.com/denoland/deno/tree/v2.9.9) | MIT，[官方可执行文件](https://github.com/denoland/deno/releases/tag/v2.9.9)。见 `licenses/Deno-MIT.md`。 |
-| FFmpeg 和 ffprobe 9.0.2 | GPL-3.0-or-later。[对应源码](https://ffmpeg.org/releases/ffmpeg-9.0.2.tar.xz)、[构建来源和封装流程](https://github.com/seansongx/ffmpeg-npm)。使用 @seankit 分发的 [macOS 构建](https://ffmpeg.martin-riedl.de/)与 [Windows 构建](https://www.gyan.dev/ffmpeg/builds/)。原始地址、配置和摘要见 `licenses/ff*-build.json`，许可见 `licenses/ff*-GPL.txt`。 |
+| FFmpeg 和 ffprobe 9.0.2 | GPL-3.0-or-later。[对应源码](https://ffmpeg.org/releases/ffmpeg-9.0.2.tar.xz)、[构建来源和封装流程](https://github.com/seansongx/ffmpeg-npm)。使用 @seankit 分发的 [Windows 构建](https://www.gyan.dev/ffmpeg/builds/)。原始地址、配置和摘要见 `licenses/ff*-build.json`，许可见 `licenses/ff*-GPL.txt`。 |
 | [Tesseract.js 7.0.0](https://github.com/naptha/tesseract.js/tree/v7.0.0) 和 [Tesseract.js Core 7.0.0](https://github.com/naptha/tesseract.js-core) | Apache-2.0。工作线程、本地 WebAssembly 核心与生产依赖的许可位于 `vendor/ocr/node_modules` 各组件目录。 |
 | [简体中文](https://registry.npmjs.org/@tesseract.js-data%2fchi_sim/1.0.0) 与 [英文](https://registry.npmjs.org/@tesseract.js-data%2feng/1.0.0) | @tesseract.js-data 1.0.0 封装包标注 MIT，使用 4.0.0_best_int 语言数据。[Tesseract 语言数据](https://github.com/tesseract-ocr/tessdata_fast)采用 Apache-2.0，许可全文同 Tesseract.js。 |
 

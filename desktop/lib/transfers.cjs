@@ -239,21 +239,43 @@ class Transfers {
     const mediaURL = this.urls.add({ ...entry, clip: true, title })
     return { path: file, url: mediaURL, title, duration: entry.duration, width: entry.width, height: entry.height }
   }
-  export(args, destination) {
-    const { start, end, source } = args
+  clipEntry(source) {
     const entry = this.urls.get(typeof source === 'string' ? source : source?.url)
-    check(entry.clip && Number.isFinite(start) && Number.isFinite(end) &&
+    check(entry.clip, '请先载入要处理的视频')
+    return entry
+  }
+  async detect({ source }) {
+    const entry = this.clipEntry(source)
+    if (entry.file) await regular(entry.file, entry.root)
+    const boxes = await this.media.detect(entry, entry, AbortSignal.timeout(180000))
+    const watermarks = boxes.map(b => {
+      const x = Math.floor(b.x), y = Math.floor(b.y)
+      return { x, y, width: Math.min(entry.width, Math.ceil(b.x + b.width)) - x,
+        height: Math.min(entry.height, Math.ceil(b.y + b.height)) - y }
+    }).filter(b => b.width >= 2 && b.height >= 2)
+    return { watermarks }
+  }
+  export(args, destination) {
+    const { start, end, source, audio = true, format: requested = 'h264' } = args
+    const entry = this.clipEntry(source)
+    check(typeof audio === 'boolean' && ['h264', 'prores', 'copy'].includes(requested), '片段格式或音轨选项无效')
+    check(Number.isFinite(start) && Number.isFinite(end) &&
       start >= 0 && end <= entry.duration + 0.001 && end - start >= 0.01, '请检查起止时间，选区必须在视频时长内')
     const filters = videoFilters(entry, args)
+    const format = requested === 'copy' && filters.length ? 'h264' : requested
+    const message = format !== requested ? '画面处理需要重新编码，已改用 H.264 精确导出' : ''
+    const ext = format === 'prores' ? '.mov' : format === 'copy' && entry.file
+      ? path.extname(entry.original || entry.file).toLowerCase() : '.mp4'
     const title = safeName(args.name || entry.title || '视频').replace(/\.mp4$/i, '')
-    return this.jobs.start('clip', title + ' 片段', destination, async ({ dir, signal, update }) => {
-      const file = path.join(dir, 'clip.mp4')
-      update('正在导出片段', 0)
+    const task = this.jobs.start('clip', title + ' 片段', destination, async ({ dir, signal, update }) => {
+      const file = path.join(dir, 'clip' + ext)
+      update(message || '正在导出片段', 0)
       if (entry.file) await regular(entry.original || entry.file)
       await this.media.encode(entry.original ? { file: entry.original } : entry, file,
-        { signal, start, end, filters, progress: p => update('正在导出片段', p) })
-      return { outputs: [{ file, name: title.slice(0, 48) + ' 片段.mp4' }] }
+        { signal, start, end, filters, format, audio, progress: p => update(message || '正在导出片段', p) })
+      return { outputs: [{ file, name: title.slice(0, 48) + ' 片段' + ext }], message: message ? message + '，已保存' : '' }
     })
+    return { ...task, format, message }
   }
   async close() {
     await Promise.allSettled([...this.previews].map(dir => fsp.rm(dir, { force: true, recursive: true })))

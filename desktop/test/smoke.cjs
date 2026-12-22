@@ -3,7 +3,6 @@ const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
 const {execFileSync} = require('node:child_process')
-const { _electron } = require('playwright-core')
 const {current, root, vendor, sha256} = require('../scripts/prepare-vendor.cjs')
 const {pathsFor,verifyPackage} = require('../scripts/build.cjs')
 const pkg = require('../package.json')
@@ -11,12 +10,11 @@ const mac = process.platform === 'darwin'
 
 async function run(arg) {
   const dev = arg === '--dev'
-  // Explicit local cross-check on an Apple Silicon Mac with Rosetta installed.
-  // CI never uses this switch and requires the runner's actual architecture.
-  const rosetta = mac && process.arch === 'arm64' && process.argv.includes('--rosetta')
-  const target = rosetta ? 'darwin-x64' : current
-  const exe = dev ? require('electron') : path.resolve(!arg || arg === '--rosetta' ? pathsFor(target).exe : arg)
-  const resources = mac ? path.resolve(path.dirname(exe),'../Resources') : path.join(path.dirname(exe),'resources')
+  if (mac && !dev) throw Error('仅构建 Windows 安装程序。在 Mac 上调试 Windows 界面请用 npm run smoke -- --dev')
+  const { _electron } = require('playwright-core')
+  const target = current
+  const exe = dev ? require('electron') : path.resolve(arg || pathsFor(target).exe)
+  const resources = path.join(path.dirname(exe),'resources')
   const tools = dev ? vendor : path.join(resources,'vendor')
   if (!dev) await verifyPackage(resources,target)
   const tempRoot = process.env.TOOLBOX_SMOKE_DIR || path.join(root,'.cache')
@@ -31,11 +29,9 @@ async function run(arg) {
     executablePath:exe, args:[...(dev ? [root] : []),'--user-data-dir=' + data],env,timeout:120000
   })
   try {
-    const page = await app.firstWindow({timeout:30000})
-    page.setDefaultTimeout(15000)
-    page.on('pageerror',err => failures.push(err.message))
-    page.on('console',msg => {if (msg.type() === 'error') failures.push(msg.text())})
-    await page.locator('#home .hero').waitFor()
+    await app.firstWindow({timeout:30000})
+    const views = await require('./smoke-views.cjs').windows(app,dir,failures)
+    let page = views.floating
     const invoke = (method,args) => page.evaluate(([m,a]) => window.toolbox.invoke(m,a),[method,args])
     async function selectFile(file) {
       await page.evaluate(() => {
@@ -62,6 +58,10 @@ async function run(arg) {
     assert.equal(state.platform,process.platform)
     for (const name of ['ffmpeg','ffprobe','deno','yt-dlp','ocr']) assert.equal(state.components[name],true,name)
     for (const name of ['microphone','screen','accessibility']) assert.equal(typeof state.permissions[name],'string')
+    assert.equal(state.windowMode,'floating')
+    await views.home()
+    await views.close('home')
+    page = await views.open('relay')
     assert.deepEqual(await invoke('relay.list'),[])
     assert.deepEqual(await invoke('jobs.list'),[])
     assert(await page.evaluate(() => typeof require === 'undefined' && typeof process === 'undefined'))
@@ -105,12 +105,26 @@ async function run(arg) {
     const items = await invoke('relay.import',{paths:[original]})
     assert.equal(items.length,1)
     assert(items[0].url.startsWith('toolbox-media:'))
-    await page.locator('#home .hero').click()
     await page.locator('#relayHint').filter({hasText:'1 / 1'}).waitFor()
     await page.locator('#filter').fill('xyz')
     await page.locator('#relayHint').filter({hasText:'0 / 1'}).waitFor()
     await page.locator('#filter').fill('合成图')
     await page.locator('#relayHint').filter({hasText:'1 / 1'}).waitFor()
+    await page.locator('#filter').clear()
+    await page.locator('#gallery .tile').first().waitFor()
+    await views.close('relay')
+    page = await views.open('relay')
+    assert.equal((await invoke('relay.list'))[0].id,items[0].id)
+    await page.locator('#gallery .tile').first().waitFor()
+    await views.close('relay')
+    await views.open('eagle')
+    await views.close('eagle')
+    await views.close('relay')
+    for (const mode of ['translate','download']) {
+      await views.open(mode)
+      await views.close(mode)
+    }
+    page = await views.open('clip')
     assert.equal(sha256(original),digest)
     const file = path.join(dir,'sample.mp4')
     exec('ffmpeg',['-nostdin','-v','error','-f','lavfi','-i','testsrc2=s=320x180:r=12',
@@ -121,6 +135,12 @@ async function run(arg) {
     const clip = await invoke('clip.inspect',{path:file})
     assert(clip.duration > 0 && clip.width === 320 && clip.height === 180)
     assert(clip.url.startsWith('toolbox-media:'))
+    await views.close('clip')
+    page = await views.open('record')
+    await views.recordPreview(true)
+    await views.recordPreview(false)
+    await views.close('record')
+    page = await views.open('record')
     const result = await page.evaluate(async bytes => {
       const {invoke} = window.toolbox
       const {recordingId} = await invoke('record.begin',{name:'smoke',mimeType:'video/mp4'})
@@ -129,12 +149,19 @@ async function run(arg) {
       if (!preview.url.startsWith('toolbox-media:')) throw Error('预览路径有误')
       return invoke('record.finish',{recordingId,name:'smoke',quick:true})
     },fs.readFileSync(file).toString('base64'))
-    assert(result.saved && (await invoke('relay.list')).some(r => r.id === result.id))
-    await page.locator('[data-page="settings"]').first().click()
+    assert(result.saved)
+    await views.close('record')
+    page = await views.open('relay')
+    assert((await invoke('relay.list')).some(r => r.id === result.id))
+    await views.close('relay')
+    page = await views.open('settings')
     await page.locator('#version').filter({hasText:pkg.version}).waitFor()
+    assert(!await page.locator('#watchScreenshots').isChecked())
     await page.screenshot({path:path.join(dir,'settings.png'),animations:'disabled'})
     if (!dev && process.platform === 'win32' && process.env.TOOLBOX_CAPTURE_TEST === 'github-hosted') {
-      await require('./smoke-native.cjs').testNative({app,page,invoke,data,tools:toolDir})
+      await views.close('settings')
+      page = await views.open('relay')
+      await require('./smoke-native.cjs').testNative({app,views,invoke,data,tools:toolDir})
     }
     assert.deepEqual(failures,[])
     console.log('已验证中转站搜索、视频读入、合成录制预览及快速保存',dir)

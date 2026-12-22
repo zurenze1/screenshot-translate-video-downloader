@@ -22,13 +22,46 @@ async function integration() {
   const app = await _electron.launch({ executablePath: require('electron'),
     args: [root, '--user-data-dir=' + profile], env, timeout: 25000 })
   try {
-    const page = await app.firstWindow({ timeout: 12000 })
     const errors = []
+    app.on('window', win => win.on('pageerror', e => errors.push(e.message)))
+    const page = await app.firstWindow({ timeout: 12000 })
     page.on('pageerror', e => errors.push(e.message))
     page.setDefaultTimeout(7000)
     await page.waitForFunction(() => window.toolbox && document.readyState === 'complete')
     const invoke = (method, args) => page.evaluate(([m, a]) => window.toolbox.invoke(m, a), [method, args])
     const state = await invoke('app.state')
+    const windows = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map(win => ({
+      page: new URL(win.webContents.getURL()).searchParams.get('window'),
+      visible: win.isVisible(), size: win.getContentSize(), top: win.isAlwaysOnTop()
+    })))
+    const open = async name => {
+      await invoke('app.openTool', { page: name })
+      const w = app.windows().find(p => p.url().endsWith('?window=' + name))
+      assert.ok(w)
+      await w.waitForFunction(name => document.documentElement.dataset.window === name, name, { timeout: 7000 })
+      return w
+    }
+    assert.equal(state.windowMode, 'floating')
+    assert.deepEqual(await windows(), [{ page: 'floating', visible: true, size: [120, 58], top: true }])
+    const [home] = await Promise.all([app.waitForEvent('window', { timeout: 7000 }),
+      page.locator('#floatingEntry').click()])
+    await home.locator('#moreButton').waitFor({ state: 'visible', timeout: 4000 })
+    const area = await app.evaluate(({ screen }) => screen.getPrimaryDisplay().workArea)
+    if (area.height > 820) assert.deepEqual((await windows()).find(w => w.page === 'home').size, [520, 740])
+    await assert.rejects(invoke('app.openTool', { page: '../index.html' }))
+    await assert.rejects(home.evaluate(() => window.toolbox.invoke('app.moveFloating', { phase: 'start' })))
+    const translation = await open('translate')
+    await translation.evaluate(() => {
+      window.localDraft = '未保存'
+      window.toolbox.onEvent(e => { if (e.type === 'window-hidden') window.wasHidden = true })
+    })
+    await translation.keyboard.press('Escape')
+    await translation.waitForFunction(() => window.wasHidden, null, { timeout: 4000 })
+    assert.equal((await windows()).find(w => w.page === 'translate').visible, false)
+    assert.equal(await (await open('translate')).evaluate(() => window.localDraft), '未保存')
+    assert.equal((await windows()).filter(w => w.page === 'translate').length, 1)
+    assert.equal((await windows()).find(w => w.page === 'home').visible, false)
+    console.log('只启动小悬浮、紧凑面板、独立工具、收起与草稿复用通过')
     assert.equal(state.dataDir, await fs.realpath(profile))
     assert.deepEqual(await invoke('relay.list'), [])
     assert.ok(Object.values(state.components).every(Boolean))
@@ -48,6 +81,7 @@ async function integration() {
     await page.locator('#backend-test-input').setInputFiles(file)
     const granted = await page.evaluate(() => window.toolbox.filePath(document.querySelector('#backend-test-input').files[0]))
     const [entry] = await invoke('relay.import', { paths: [granted] })
+    await assert.rejects(translation.evaluate(file => window.toolbox.invoke('relay.import', { paths: [file] }), granted))
     const clip = await invoke('clip.inspect', { path: granted })
     for (const source of [entry, clip]) {
       const width = await page.evaluate(url => new Promise((resolve, reject) => {
@@ -117,6 +151,11 @@ async function integration() {
       assert.deepEqual(counts, [0, 1])
       console.log('真实 macOS 截图标记、残缺图片拦截、原子更名与去重通过')
     }
+    const recorder = await open('record')
+    await recorder.evaluate(() => {
+      window.testEvents = []
+      window.toolbox.onEvent(e => window.testEvents.push(e))
+    })
     for (const mode of ['region', 'screenshot']) {
       const newWindow = app.waitForEvent('window', { timeout: 8000 })
       await invoke('capture.begin', { mode })
@@ -130,8 +169,9 @@ async function integration() {
         window.toolbox.invoke('capture.finish', { mode, bounds: { x: 20, y: 20, width: 320, height: 90 } })
       }, mode).catch(e => { if (!/closed|destroyed/.test(e.message)) throw e })
       if (mode === 'region') {
-        await page.waitForFunction(() => window.testEvents.some(e => e.type === 'capture-region' &&
-          e.screenWidth === 760 && e.bounds.width === 320))
+        await recorder.waitForFunction(() => window.testEvents.some(e => e.type === 'capture-region' &&
+          e.screenWidth === 760 && e.bounds.width === 320), null, { timeout: 7000 })
+        assert.equal(await page.evaluate(() => window.testEvents.some(e => e.type === 'capture-region')), false)
       } else await page.waitForFunction(async () => (await window.toolbox.invoke('relay.list')).length === 2)
     }
     console.log('合成静帧的真实选区窗口、权限隔离与中转写入通过')

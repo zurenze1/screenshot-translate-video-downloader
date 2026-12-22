@@ -2,25 +2,18 @@
 const fs = require('node:fs')
 const path = require('node:path')
 const assert = require('node:assert/strict')
-const {execFileSync} = require('node:child_process')
-const {build, Platform, Arch} = require('electron-builder')
-const {downloadArtifact} = require('@electron/get')
 const {root, vendor, current, prepare, verifyVendor, sha256} = require('./prepare-vendor.cjs')
 const {check, sources} = require('./check.cjs')
 const pkg = require('../package.json')
-const mac = process.platform === 'darwin'
 const out = path.resolve(process.env.TOOLBOX_OUT || path.join(root,'dist'))
 const product = pkg.productName
-const platform = mac ? Platform.MAC : Platform.WINDOWS
 const executable = 'Toolbox'
 function pathsFor(target = current) {
-  const arch = target.split('-')[1]
-  const dir = path.join(out, (mac ? 'mac' : 'win') + (arch === 'x64' ? '' : '-' + arch) + (mac ? '' : '-unpacked'))
-  const app = mac ? path.join(dir,product + '.app') : dir
-  const exe = mac ? path.join(app,'Contents','MacOS',product) : path.join(app, executable + '.exe')
-  const resources = path.join(app, mac ? 'Contents/Resources' : 'resources')
+  const app = path.join(out, 'win-unpacked')
+  const exe = path.join(app, executable + '.exe')
+  const resources = path.join(app, 'resources')
   const name = 'Toolbox-' + pkg.version + '-' + target
-  const files = (mac ? ['dmg','zip'] : ['exe']).map(ext => name + '.' + ext)
+  const files = [name + '.exe']
   return {app, exe, resources, files, name}
 }
 
@@ -33,6 +26,7 @@ async function verifyPackage(resources, target) {
   for (const file of sources()) assert(asar.extractFile(archive,file).equals(fs.readFileSync(path.join(root,file))),file)
   const info = JSON.parse(asar.extractFile(archive, 'package.json'))
   assert.equal(info.version,pkg.version)
+  assert.equal(info.productName,'工具箱')
   assert(!info.dependencies && !info.devDependencies)
   const dir = path.join(resources,'vendor')
   assert.deepEqual(fs.readdirSync(dir).sort(),[target,'ocr'].sort())
@@ -46,15 +40,16 @@ async function verifyPackage(resources, target) {
 }
 
 async function run(target = current) {
-  if (!target.startsWith(process.platform + '-')) throw Error('请在对应系统上构建')
-  const arch = target.split('-')[1]
+  assert(target === 'win32-x64' && target === current, '请在 Windows x64 上构建')
+  const {build, Platform, Arch} = require('electron-builder')
+  const {downloadArtifact} = require('@electron/get')
   await prepare(target)
   check(target)
   const {app, exe, resources, files, name} = pathsFor(target)
   const version = pkg.devDependencies.electron
   const checksums = require('../node_modules/electron/checksums.json')
   const electronDist = await downloadArtifact({
-    version, artifactName:'electron', checksums, platform:process.platform, arch,
+    version, artifactName:'electron', checksums, platform:'win32', arch:'x64',
     cacheRoot: process.env.electron_config_cache || path.join(root,'.cache','electron')
   })
   assert.equal(sha256(electronDist), checksums[path.basename(electronDist)])
@@ -88,25 +83,15 @@ async function run(target = current) {
         {from:path.join(vendor,'ocr'),to:'vendor/ocr',filter:['*.traineddata.gz']},
         {from:path.join(vendor,'ocr','node_modules'),to:'vendor/ocr/node_modules',filter:['**/*']}
       ],
-      mac:{
-        minimumSystemVersion:'13.0', identity:'-', signIgnore:['/Resources/vendor/'], hardenedRuntime:false,
-        category:'public.app-category.utilities',
-        extendInfo:{
-          NSMicrophoneUsageDescription:'仅在你启用麦克风录屏时收录声音。',
-          NSAudioCaptureUsageDescription:'仅在你启用系统声音录屏时收录电脑声音。',
-          NSScreenCaptureUsageDescription:'用于你主动发起的截图、识字与录屏。'
-        }
-      },
-      dmg:{sign:false},
       win:{executableName:executable},
-      nsis:{oneClick:false,perMachine:false,allowToChangeInstallationDirectory:true,runAfterFinish:false}
+      nsis:{oneClick:false,perMachine:false,allowToChangeInstallationDirectory:true,runAfterFinish:false,
+        shortcutName:product,uninstallDisplayName:product,createStartMenuShortcut:true}
     }
     process.env.CSC_IDENTITY_AUTO_DISCOVERY = 'false'
-    const results = await build({projectDir:root, targets:platform.createTarget(mac ? ['dmg','zip'] : ['nsis'], Arch[arch]),
+    const results = await build({projectDir:root, targets:Platform.WINDOWS.createTarget(['nsis'], Arch.x64),
       publish:'never', config})
     assert(fs.existsSync(exe),exe)
     await verifyPackage(resources,target)
-    if (mac) execFileSync('codesign',['--verify','--deep','--strict',app])
     const sums = files.map(file => {
       const full = path.join(out,file)
       assert(results.includes(full), '未生成 ' + full)

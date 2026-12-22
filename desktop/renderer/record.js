@@ -15,8 +15,11 @@
     $('recordSetup').disabled = !idle;
     $('recordSetup').hidden = !idle;
     $('recordPreview').hidden = !preview;
-    $('recordHint').textContent = preview ? '点“再录一段”会保留当前暂存，稍后可从“未保存的录屏”找回。' :
-      '仅在开启麦克风并开始录制时申请麦克风权限。';
+    $('recoveries').inert = !idle;
+    $('record').classList.toggle('busy',!idle);
+    $('record').classList.toggle('preview',preview);
+    $('openRecordings').hidden = !idle;
+    $('elapsed').hidden = phase !== 'recording';
     $('recordName').disabled = phase !== 'preview';
     $('saveRecording').disabled = $('discardRecording').disabled = $('anotherRecording').disabled = phase !== 'preview';
     $('startRecording').hidden = !idle;
@@ -24,27 +27,38 @@
     $('stopRecording').hidden = phase !== 'recording';
     $('elapsed').classList.toggle('live',phase === 'recording');
     $('refreshSources').disabled = loading;
-    $('sources').hidden = mode === 'region' && $('sources').children.length <= 1;
-    $('regionPanel').hidden = mode !== 'region';
-    $('regionInfo').textContent = region ? region.bounds.width + ' × ' + region.bounds.height + ' 像素 · ' +
-      (selected?.name || '原屏幕不可用，请重新框选') : '请先框选录制范围';
-    for (const b of $('recordMode').children) b.setAttribute('aria-pressed',String(mode === b.value));
+    $('regionInfo').textContent = mode === 'region' && region ?
+      region.bounds.width + ' × ' + region.bounds.height + ' 像素' : '';
+    $('setRegion').disabled = loading || !sources.some(s => s.type === 'screen' || s.id.startsWith('screen:'));
+    for (const b of $('recordMode').children) {
+      const active = b.value === (mode === 'window' ? 'window' : 'screen');
+      const name = b.value === 'screen' ? '屏幕' : '窗口';
+      b.textContent = (active && selected ? selected.name : name) + ' ▾';
+      b.title = active && selected ? selected.name : name;
+      b.setAttribute('aria-pressed',String(active));
+      b.setAttribute('aria-expanded',String(active && !$('sources').hidden));
+    }
     for (const b of $('sources').querySelectorAll('button')) b.setAttribute('aria-pressed',String(b.dataset.id === selected?.id));
   }
   function transition(next, text, error) {
     if (phase === 'recording' || next === 'idle') notice('');
+    const wasPreview = !$('recordPreview').hidden;
     phase = next;
     status(text,error);
     update();
+    const preview = !$('recordPreview').hidden;
+    if (wasPreview !== preview) {
+      $('toolHeader').hidden = preview;
+      run(null,() => invoke('app.recordPreview',{preview}));
+    }
     if (next === 'recording') $('stopRecording').focus();
     if (next === 'preview') $('recordName').focus({preventScroll:true});
   }
   function guard() {
     if (phase === 'idle') return true;
-    status(phase === 'preview' ? '请先保存录制，或点“再录一段”保留暂存。' : '录屏尚未结束，请先完成录制和保存。',true);
+    status(phase === 'preview' ? '请先保存录制，或点“保留暂存，录下一段”保留暂存。' : '录屏尚未结束，请先完成录制和保存。',true);
     return false;
   }
-  ui.guards.push(guard);
   window.addEventListener('beforeunload',event => {
     if (!guard()) { event.preventDefault(); event.returnValue = false; }
   });
@@ -55,25 +69,22 @@
     $('sources').replaceChildren();
     if (!list.length) $('sources').append(ui.empty('没有可用来源，请检查屏幕录制权限后刷新。'));
     for (const source of list) {
-      const b = el('button',null,'tile');
+      const b = el('button',source.name);
       b.dataset.id = source.id;
-      const thumb = el('div',null,'thumb');
-      if (source.thumbnail) {
-        const image = el('img');
-        image.src = source.thumbnail;
-        image.alt = '';
-        thumb.append(image);
-      } else thumb.append(ui.icon('record'));
-      b.append(thumb,el('span',source.name));
       b.title = source.name;
       b.onclick = () => {
         if (mode === 'region' && region && String(source.displayId) !== String(region.displayId)) region = null;
         selected = source;
+        $('sources').hidden = true;
+        status(mode === 'window' ? '将录制所选窗口。' : '将录制所选整个屏幕。');
         update();
       };
       $('sources').append(b);
     }
-    if (phase === 'idle') status(!list.length ? '无法获取录制来源' : '',!list.length);
+    if (phase === 'idle') status(!list.length ? '无法获取录制来源' :
+      mode === 'window' ? '请选择要录制的窗口。' :
+      mode === 'region' && region ? (selected ? '已选区域，点击开始录制。' : '原屏幕不可用，请重新框选。') :
+      '请选择区域或使用整个屏幕。',!list.length || !selected);
     update();
   }
   async function refresh() {
@@ -83,7 +94,7 @@
     update();
     try {
       const rows = await invoke('record.sources');
-      if (ticket === sourceVersion) { sources = rows; renderSources(); }
+      if (ticket === sourceVersion) { sources = rows.map(({id,name,type,displayId}) => ({id,name,type,displayId})); renderSources(); }
     } catch (err) {
       if (ticket !== sourceVersion) return;
       sources = [];
@@ -124,15 +135,49 @@
   ui.enter.record = () => {
     if (phase === 'idle') return Promise.all([refresh(),recoveries()]);
   };
-  ui.leave.record = () => { sourceVersion++; sources = []; $('sources').replaceChildren(); };
+  ui.leave.record = () => {
+    $('recording').pause();
+    $('sources').hidden = true;
+    if (phase !== 'idle') return;
+    sourceVersion++;
+    sources = [];
+    $('sources').replaceChildren();
+  };
   $('recordMode').onclick = e => {
     const button = e.target.closest('button');
     if (!button || phase !== 'idle') return;
-    mode = button.value;
-    renderSources();
+    const close = button.getAttribute('aria-expanded') === 'true';
+    $('sources').hidden = close;
+    if (!close) {
+      if (mode !== button.value) region = null;
+      mode = button.value;
+      renderSources();
+    }
+    update();
   };
+  document.addEventListener('pointerdown',e => {
+    if (!$('sources').hidden && !e.target.closest('#sourceChooser')) {
+      $('sources').hidden = true;
+      update();
+    }
+  });
+  document.addEventListener('keydown',e => {
+    if (e.key === 'Escape' && !$('sources').hidden) {
+      e.preventDefault();
+      e.stopPropagation();
+      $('sources').hidden = true;
+      update();
+    }
+  },true);
+  $('fullScreen').onclick = () => {
+    mode = 'screen';
+    region = null;
+    renderSources();
+    if (selected) status('将录制所选整个屏幕。');
+  };
+  action('openRecordings',() => invoke('download.openFolder',{kind:'record'}));
   action('refreshSources',refresh,update);
-  action('setRegion',() => invoke('capture.begin',{mode:'region',displayId:selected?.displayId}));
+  action('setRegion',() => invoke('capture.begin',{mode:'region',displayId: mode === 'window' ? undefined : selected?.displayId}));
   ui.events['capture-region'] = async e => {
     if (phase !== 'idle') return;
     const {bounds:b,screenWidth:w,screenHeight:h} = e;

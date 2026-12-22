@@ -6,7 +6,7 @@ const delay = require('node:timers/promises').setTimeout
 
 // Only exercise a disposable GitHub-hosted Windows desktop. No captured frames
 // leave this runner. The video source is native; only the two sounds are test tones.
-async function testNative({app,page,invoke,data,tools}) {
+async function testNative({app,views,invoke,data,tools}) {
   assert(process.platform === 'win32' && process.env.GITHUB_ACTIONS === 'true' &&
     process.env.TOOLBOX_CAPTURE_TEST === 'github-hosted')
   const title = 'Toolbox Capture Probe'
@@ -75,7 +75,7 @@ async function testNative({app,page,invoke,data,tools}) {
     verifyGreen(await saved('image'))
     console.log('已验证 Windows 原生桌面截图、选区落盘及色块像素')
 
-    await page.locator('#nav [data-page="record"]').click()
+    const page = await views.open('record')
     await page.locator('#recordMode [value="window"]').click()
     await page.locator('#sources button').filter({hasText:title}).click()
     await page.evaluate(()=>{
