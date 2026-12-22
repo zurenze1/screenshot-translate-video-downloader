@@ -69,8 +69,13 @@ async function windows(app, dir, failures) {
     console.log('窗口',mode,win.id,width,height,'外框',win.frame.width,win.frame.height)
     if (sizes[mode]) {
       const [w,h]=sizes[mode]
-      assert(Math.abs(width-Math.min(w,area.width-20))<=1 &&
-        Math.abs(height-Math.min(h,area.height-56))<=1, mode + ' 内容区与约定尺寸不符')
+      // Creation caps the content size. positionHome then fits the *outer*
+      // frame inside a 10 px inset, including the platform's actual title bar.
+      const borderW=win.frame.width-width, borderH=win.frame.height-height
+      const inset=mode==='home' ? 20 : 0
+      const expectedW=Math.min(w,area.width-20,area.width-inset-borderW)
+      const expectedH=Math.min(h,area.height-56,area.height-inset-borderH)
+      assert.deepEqual([width,height],[expectedW,expectedH],mode + ' 内容区与约定尺寸不符')
     }
     if (mode==='floating' || mode==='home') {
       await win.page.screenshot({path:path.join(dir,mode+'.png'),animations:'disabled'})
@@ -86,7 +91,7 @@ async function windows(app, dir, failures) {
       console.error('工具面板未显示',await panel.page.locator('body').innerText())
       throw err
     })
-    await inspect('home',panel)
+    await inspect('home',await wait('home'))
     return panel.page
   }
   async function open(mode) {

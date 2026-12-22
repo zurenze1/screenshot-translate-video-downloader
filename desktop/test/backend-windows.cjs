@@ -6,6 +6,8 @@ const assert = require('node:assert/strict')
 const fs = require('node:fs/promises')
 const os = require('node:os')
 const path = require('node:path')
+const { setTimeout: delay } = require('node:timers/promises')
+const { isDeepStrictEqual } = require('node:util')
 const { _electron } = require('playwright-core')
 const { run, componentPaths } = require('../lib/media.cjs')
 const root = path.join(__dirname, '..')
@@ -18,15 +20,42 @@ async function launch(dir) {
   const orb = await app.firstWindow({ timeout: 12000 })
   await orb.locator('#floatingEntry').waitFor({ timeout: 7000 })
   const invoke = (w, m, a) => w.evaluate(([m, a]) => window.toolbox.invoke(m, a), [m, a])
-  const bounds = name => app.evaluate(({ BrowserWindow }, name) => {
-    const win = BrowserWindow.getAllWindows().find(w => w.webContents.getURL().endsWith('?window=' + name))
-    return { frame: win.getBounds(), size: win.getContentSize(), visible: win.isVisible(), id: win.id }
-  }, name)
-  const open = async name => {
-    await invoke(orb, 'app.openTool', { page: name })
+  const bounds = async (name, visible = true) => {
+    const deadline = Date.now() + 7000
+    let previous
+    do {
+      const current = await app.evaluate(({ BrowserWindow, screen }, name) => {
+        const win = BrowserWindow.getAllWindows().find(w => w.webContents.getURL().endsWith('?window=' + name))
+        if (!win) return null
+        const frame = win.getBounds()
+        return { frame, size: win.getContentSize(), visible: win.isVisible(), id: win.id,
+          workArea: screen.getDisplayMatching(frame).workArea }
+      }, name)
+      if (current?.visible === visible && isDeepStrictEqual(current, previous)) return current
+      previous = current
+      await delay(50)
+    } while (Date.now() < deadline)
+    assert.fail(`${name} 未稳定到 visible=${visible}，最后读数 ${JSON.stringify(previous)}`)
+  }
+  const expected = { translate: [560, 560], relay: [760, 620], download: [780, 560], clip: [1060, 780],
+    record: [540, 450], eagle: [620, 560], home: [520, 740], jobs: [680, 560], settings: [620, 690], tools: [580, 520] }
+  const checkTool = async name => {
+    const { frame, size, workArea } = await bounds(name)
     const w = app.windows().find(w => w.url().endsWith('?window=' + name))
     assert.equal((await invoke(w, 'app.state')).windowMode, name)
+    console.log(name, { frame, size, workArea })
+    // Creation caps content first. Only home also reserves 10 px around the outer frame.
+    const [width, height] = expected[name]
+    const inset = name === 'home' ? 20 : 0
+    assert.deepEqual(size, [
+      Math.min(width, workArea.width - 20, workArea.width - inset - (frame.width - size[0])),
+      Math.min(height, workArea.height - 56, workArea.height - inset - (frame.height - size[1]))
+    ], name)
     return w
+  }
+  const open = async name => {
+    await invoke(orb, 'app.openTool', { page: name })
+    return checkTool(name)
   }
   assert.equal((await invoke(orb, 'app.state')).windowMode, 'floating')
   const checkOrb = async (size = [120, 58]) => {
@@ -35,13 +64,13 @@ async function launch(dir) {
     assert.deepEqual([result.frame.width, result.frame.height], size)
     return result
   }
-  return { app, orb, invoke, open, bounds, checkOrb }
+  return { app, orb, invoke, open, bounds, checkOrb, checkTool }
 }
 async function test(dir) {
   const sample = path.join(dir, 'test.mp4')
   const { ffmpeg } = componentPaths(path.join(root, 'vendor'))
   await run(ffmpeg, ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=160x90:duration=1', '-c:v', 'libx264', sample])
-  const { app, orb, invoke, open, bounds, checkOrb } = await launch(dir)
+  const { app, orb, invoke, open, bounds, checkOrb, checkTool } = await launch(dir)
   let saved
   try {
     const initial = await checkOrb()
@@ -56,7 +85,7 @@ async function test(dir) {
       return c.toDataURL().split(',')[1]
     })
     await fs.writeFile(avatar, Buffer.from(png, 'base64'))
-    const area = await app.evaluate(({ app, dialog, shell, clipboard, screen, desktopCapturer, nativeImage }, avatar) => {
+    await app.evaluate(({ app, dialog, shell, clipboard, screen, desktopCapturer, nativeImage }, avatar) => {
       const area = screen.getPrimaryDisplay().workArea
       global.testCursor = { x: area.x + 220, y: area.y + 120 }
       screen.getCursorScreenPoint = () => global.testCursor
@@ -70,20 +99,13 @@ async function test(dir) {
       shell.openPath = async file => { global.opened = file; return '' }
       desktopCapturer.getSources = async () => [{ id: 'screen:0:0', name: '合成屏幕',
         display_id: String(screen.getPrimaryDisplay().id), thumbnail: nativeImage.createFromPath(avatar) }]
-      return area
     }, avatar)
-    const [home] = await Promise.all([app.waitForEvent('window'), orb.locator('#floatingEntry').click()])
-    assert.equal((await invoke(home, 'app.state')).windowMode, 'home')
+    // The page can load before field.remember() finishes and positionHome() runs.
+    await orb.locator('#floatingEntry').click()
+    const home = await checkTool('home')
     const tools = ['translate', 'clip', 'relay', 'eagle', 'download', 'jobs', 'record', 'settings', 'tools']
     const windows = await Promise.all(tools.map(open))
     await checkOrb()
-    const expected = { translate: [560, 560], relay: [760, 620], download: [780, 560], clip: [1060, 780],
-      record: [540, 450], eagle: [620, 560], home: [520, 740] }
-    for (const [name, [w, h]] of Object.entries(expected)) {
-      const { size } = await bounds(name)
-      assert.deepEqual(size, [Math.min(w, area.width - 20), Math.min(h, area.height - 56)], name)
-      console.log(name, size)
-    }
     for (const w of windows) await invoke(w, 'app.hideWindow')
     await checkOrb()
     console.log('并发创建九个独立窗口后，入口内外尺寸不变')
@@ -136,7 +158,7 @@ async function test(dir) {
       }), { recordingId, text: (await fs.readFile(sample)).toString('base64') })
       await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find(w =>
         w.webContents.getURL().endsWith('?window=record')).close())
-      assert.equal((await bounds('record')).visible, false)
+      assert.equal((await bounds('record', false)).visible, false)
       await open('record')
       assert.ok((await invoke(record, 'record.list')).some(r => r.recordingId === recordingId && r.active))
       await invoke(record, 'record.preview', { recordingId })
