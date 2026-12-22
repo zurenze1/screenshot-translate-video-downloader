@@ -133,6 +133,9 @@ async function run(arg) {
     await page.locator('[data-page="settings"]').first().click()
     await page.locator('#version').filter({hasText:pkg.version}).waitFor()
     await page.screenshot({path:path.join(dir,'settings.png'),animations:'disabled'})
+    if (!dev && process.platform === 'win32' && process.env.TOOLBOX_CAPTURE_TEST === 'github-hosted') {
+      await require('./smoke-native.cjs').testNative({app,page,invoke,data,tools:toolDir})
+    }
     assert.deepEqual(failures,[])
     console.log('已验证中转站搜索、视频读入、合成录制预览及快速保存',dir)
   } finally {

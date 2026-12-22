@@ -38,6 +38,15 @@ jobs:
           EXPECTED: ${{ matrix.target }}
         run: |
           node -e "const {strictEqual}=require('node:assert'); strictEqual(process.platform+'-'+process.arch,process.env.EXPECTED); if(process.env.GITHUB_REF_TYPE==='tag') strictEqual(process.env.GITHUB_REF_NAME,'v'+require('./package.json').version)"
+      - name: Isolate Windows build and test data on D
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $root = "D:\Codex\Toolbox-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          New-Item -Type Directory -Path "$root\Temp" -Force | Out-Null
+          "TOOLBOX_SMOKE_DIR=$root" >> $env:GITHUB_ENV
+          "TEMP=$root\Temp" >> $env:GITHUB_ENV
+          "TMP=$root\Temp" >> $env:GITHUB_ENV
       - run: npm ci --no-audit --no-fund --ignore-scripts
       - run: npm run prepare-vendor
       - run: npm run check
@@ -63,14 +72,21 @@ jobs:
       - name: Install and exercise the Windows package
         if: runner.os == 'Windows'
         shell: pwsh
+        env:
+          TOOLBOX_CAPTURE_TEST: ${{ runner.environment }}
         run: |
           $installer = Get-Item dist/Toolbox-*.exe
           $digest = (Get-FileHash $installer.FullName -Algorithm SHA256).Hash
           if ((Get-Content dist/*.sha256 -Raw).Trim() -ne "$digest  $($installer.Name)") { throw 'Checksum mismatch' }
-          $dir = Join-Path $env:RUNNER_TEMP 'ToolboxInstall'
+          $dir = Join-Path $env:TOOLBOX_SMOKE_DIR 'Install'
+          if (Test-Path $dir) { throw 'Expected a clean installation directory' }
           $proc = Start-Process -Wait -PassThru -FilePath $installer.FullName -ArgumentList "/S /D=$dir"
           if ($proc.ExitCode -ne 0) { throw "Installer exited $($proc.ExitCode)" }
-          npm run smoke -- "$dir\Toolbox.exe"
+          $app = Get-Item "$dir\Toolbox.exe" -ErrorAction Stop
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          if ($app.VersionInfo.ProductVersion -notin @($version, "$version.0")) { throw 'Incorrect installed version' }
+          Write-Host "Installed $($installer.Name) to $($app.FullName) version $($app.VersionInfo.ProductVersion)"
+          npm run smoke -- "$($app.FullName)"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: toolbox-${{ matrix.target }}
