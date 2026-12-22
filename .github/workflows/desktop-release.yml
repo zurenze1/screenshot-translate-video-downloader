@@ -81,7 +81,9 @@ jobs:
             desktop/dist/Toolbox-*.sha256
 
   mac:
-    runs-on: macos-26
+    # Standard Intel pool avoids arm64 hosted-runner capacity cancellations.
+    # Checks run natively here; install_toolbox.py cross-builds the arm64 app.
+    runs-on: macos-26-intel
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
