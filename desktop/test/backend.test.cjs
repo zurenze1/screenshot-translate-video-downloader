@@ -300,11 +300,14 @@ test('截图目录基线、半写、同名重复事件、失败重试和关闭�
   const watcher = new ScreenshotWatcher(relay, async file =>
     windowsName(path.basename(file)) && await fs.readFile(file, 'utf8') === 'full', m => warnings.push(m))
   await watcher.start(dir, 0)
+  // part 和 full 等长，固定不同的修改时间，让完整文件首次扫描只登记新版本。
   await fs.writeFile(file, 'part')
+  await fs.utimes(file, 1700000000, 1700000000)
   await watcher.scan()
   await watcher.scan()
   assert.equal((await relay.list()).length, 0)
   await fs.writeFile(file, 'full')
+  await fs.utimes(file, 1700000002, 1700000002)
   await watcher.scan()
   const realPut = relay.put.bind(relay)
   relay.put = async () => { throw new Error('暂时无法写入') }
