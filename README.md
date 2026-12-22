@@ -4,12 +4,12 @@
 
 | 电脑 | 获取安装包 | 使用方法 |
 | --- | --- | --- |
-| Windows 64 位 Intel / AMD | [前往发布页查看 Windows 4.0.0 安装程序](https://github.com/zurenze1/screenshot-translate-video-downloader/releases) | 选择以 `win32-x64.exe` 结尾的附件，双击安装。 |
-| 苹果芯片 Mac | [下载 Mac 3.3.6 原包](https://github.com/zurenze1/screenshot-translate-video-downloader/releases/download/v3.3.6/Toolbox-3.3.6-mac-arm64.zip) | 解压后将“工具箱”拖入“应用程序”。已有 3.3.6 无需更新。 |
+| Windows 64 位 Intel / AMD | [下载 Windows 4.0.0 安装程序](https://github.com/zurenze1/screenshot-translate-video-downloader/releases/download/v4.0.0/Toolbox-4.0.0-win32-x64.exe) | 下载后双击安装。 |
+| 苹果芯片 Mac | [下载 Mac 3.3.6 原包](https://github.com/zurenze1/screenshot-translate-video-downloader/releases/download/v4.0.0/Toolbox-3.3.6-mac-arm64.zip) | 解压后将“工具箱”拖入“应用程序”。已有 3.3.6 无需更新。 |
 
-以发布页已列出的附件为准。Mac 需 macOS 14 或更新版本，录屏需 macOS 15。Windows 自带视频工具，Mac 版的视频组件需另装。Windows 未签名，Mac 使用本地签名，未经苹果公证。
+Mac 需 macOS 14 或更新版本，录屏需 macOS 15。Windows 自带视频工具，Mac 版的视频组件需另装。Windows 未签名，Mac 使用本地签名，未经苹果公证。
 
-[安装与权限](docs/desktop.md) · [Mac 原包与校验值](https://github.com/zurenze1/screenshot-translate-video-downloader/releases/tag/v3.3.6) · [Windows 组件与许可](THIRD_PARTY_NOTICES.md)
+[安装与权限](docs/desktop.md) · [两个安装包与校验值](https://github.com/zurenze1/screenshot-translate-video-downloader/releases/tag/v4.0.0) · [Windows 组件与许可](THIRD_PARTY_NOTICES.md)
 
 下方保留 Mac 原版的更新、安装与源码编译说明。
 

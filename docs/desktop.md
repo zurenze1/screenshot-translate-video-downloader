@@ -2,10 +2,10 @@
 
 | 电脑 | 获取安装包 | 安装方法 |
 | --- | --- | --- |
-| Windows 10 1709 或更新版本、Windows 11，64 位 Intel / AMD | [发布页的 Windows 4.0.0 安装程序](https://github.com/zurenze1/screenshot-translate-video-downloader/releases) | 选择以 `win32-x64.exe` 结尾的附件，双击并按提示安装。 |
-| macOS 14 或更新版本，苹果芯片 | [下载 Mac 3.3.6 原包](https://github.com/zurenze1/screenshot-translate-video-downloader/releases/download/v3.3.6/Toolbox-3.3.6-mac-arm64.zip) | 解压后将“工具箱”拖进“应用程序”。 |
+| Windows 10 1709 或更新版本、Windows 11，64 位 Intel / AMD | [下载 Windows 4.0.0 安装程序](https://github.com/zurenze1/screenshot-translate-video-downloader/releases/download/v4.0.0/Toolbox-4.0.0-win32-x64.exe) | 下载后双击并按提示安装。 |
+| macOS 14 或更新版本，苹果芯片 | [下载 Mac 3.3.6 原包](https://github.com/zurenze1/screenshot-translate-video-downloader/releases/download/v4.0.0/Toolbox-3.3.6-mac-arm64.zip) | 解压后将“工具箱”拖进“应用程序”。 |
 
-请以发布页的实际附件为准。Source code 是源码。Mac 用户可从苹果菜单里的“关于本机”查看芯片。已安装 Mac 3.3.6 无需更新，录屏需要 macOS 15 或更新版本。Mac 原包未附视频工具，使用视频功能请参照 [Mac 安装说明](../README.md#mac-安装)。
+可在[同一发布页](https://github.com/zurenze1/screenshot-translate-video-downloader/releases/tag/v4.0.0)核对安装包和校验值。Source code 是源码。Mac 用户可从苹果菜单里的“关于本机”查看芯片。已安装 Mac 3.3.6 无需更新，录屏需要 macOS 15 或更新版本。Mac 原包未附视频工具，使用视频功能请参照 [Mac 安装说明](../README.md#mac-安装)。
 
 Windows 安装包随附视频工具和中英文识字模型，无需另装 Python 或开发工具。Windows 安装程序未签名，Mac 使用本地签名，未经苹果公证。系统可能提示来源无法验证。请先核对仓库、版本和发布页 `SHA256SUMS.txt` 中的校验值。若来源有疑问、校验不同或设备策略不允许，请停止安装。
 
