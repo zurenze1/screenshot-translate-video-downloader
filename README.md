@@ -1,3 +1,19 @@
+# 祖仁泽的工具箱
+
+## 工具箱（双端版）4.0.0
+
+Windows 64 位、苹果芯片和 Intel Mac 的安装包按平台分别提供。视频组件和中英识字模型随包安装。新旧 Mac 应用可并存，各自保存数据。
+
+[选择安装包、检查权限与使用说明](docs/desktop.md) · [查看实际发布附件](https://github.com/zurenze1/screenshot-translate-video-downloader/releases) · [第三方许可与源码](THIRD_PARTY_NOTICES.md)
+
+请以发布页实际附件为准。Windows 安装程序未签名，Mac 采用临时签名，未公证。翻译需联网，导入 Eagle 需在本机先打开 Eagle 和目标库。
+
+## 旧版 Mac 3.3.6
+
+[苹果芯片 Mac 旧版安装包与校验值](https://github.com/zurenze1/screenshot-translate-video-downloader/releases/tag/v3.3.6)
+
+下方是旧版更新、安装与源码编译记录，仅适用于旧版 Mac 应用。
+
 ## 3.3.6：修复录屏按钮白底白字
 
 - 修复录完后“开始录制”和录制中的“停止录制”标题配色丢失，保持浅底深字。
@@ -28,12 +44,6 @@
 
 工具入口、悬浮菜单和窗口标题统一使用“视频素材采集”。快捷键仍为⌥V，链接解析、画质选择、片段截取以及原有保存位置、历史记录保持。
 
-# 祖仁泽的工具箱 · 3.3.2 公开版
-
-Mac 桌面上的创作小工具，共用一个悬浮入口和菜单栏。
-
-**[下载 Mac 安装包](https://github.com/zurenze1/screenshot-translate-video-downloader/releases/latest)** · [全部发布版本](https://github.com/zurenze1/screenshot-translate-video-downloader/releases)
-
 ## 3.3.0 更新（2026-10-26）
 
 新增区域 / 全屏录屏：电脑声音与麦克风独立选择。普通模式停止后可预览、命名并保存到中转站；快速模式停止后自动保存。录屏采用 Apple ScreenCaptureKit，需要 macOS 15 或更新版本，不依赖 ffmpeg。
@@ -63,7 +73,7 @@ Mac 桌面上的创作小工具，共用一个悬浮入口和菜单栏。
 
 本公开版按作者要求排除拾片与屏幕中文，其源码、资源和安装包均未加入。首页采用系统图标，未分发本机 Eagle 插画。
 
-## 安装
+## 旧版 Mac 安装
 
 适用 Apple Silicon（M 系列）Mac。构建最低目标为 macOS 14，当前仅在本机 macOS 26 上验证。解压下载包，把“工具箱.app”拖到“应用程序”，再打开。
 
@@ -90,7 +100,7 @@ brew install yt-dlp ffmpeg
 
 本轮不含多个时间区间批量截取。录屏输出最高 3840 × 2160 范围内的 H.264 MP4、最高 30 帧；按区域比例等比缩放。
 
-## 从源码构建
+## 旧版 Mac 从源码构建
 
 需要 Python 3 与 Apple 命令行开发工具。双击 `安装.command` 会先编译、验签、保留旧应用备份再安装。仅构建而不安装：
 

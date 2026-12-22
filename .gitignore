@@ -8,3 +8,11 @@ _to_delete/
 .env*
 *.sqlite*
 *.db*
+
+# Electron desktop build products and local caches
+/desktop/node_modules/
+/desktop/vendor/
+/desktop/dist/
+/desktop/.cache/
+/desktop/*.traineddata
+/desktop/*.log

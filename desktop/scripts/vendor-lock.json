@@ -1,0 +1,101 @@
+{
+  "darwin-arm64": {
+    "yt-dlp": {
+      "version": "2026.12.12",
+      "url": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp_macos.zip",
+      "sha256": "29148ce37b511c90c7df1972b0c42746b20eef22dfc307224a1364ca3b5e1991",
+      "binarySha256": "ee3024c4b2203dd13b523b539dc63f44ac9595c6365ca8996bc40b4fadcf7d22"
+    },
+    "deno": {
+      "version": "v2.9.9",
+      "url": "https://github.com/denoland/deno/releases/download/v2.9.9/deno-aarch64-apple-darwin.zip",
+      "sha256": "09a92f9c78ae8f6215631156dd5585f038aa81f9e20d185d6f8a7dcfe925e17f",
+      "binarySha256": "ae2721a7c8ab143131475fe3c28f36ac8b8a0fc0570821cb441e39e2f9e7f98d"
+    },
+    "ffmpeg": {
+      "version": "9.0.2",
+      "url": "https://registry.npmjs.org/@seankit/ffmpeg-darwin-arm64/-/ffmpeg-darwin-arm64-9.0.2.tgz",
+      "sha256": "bb460a859c4c32ab202a16eb6eaafcb2cbb85bc1c6d77150b4bd1edfdd6b5619",
+      "binarySha256": "2e11c6f90993cdb79fff84d3f90044d28316b310e75b3e030cfc9a54f2c9d384"
+    },
+    "ffprobe": {
+      "version": "9.0.2",
+      "url": "https://registry.npmjs.org/@seankit/ffprobe-darwin-arm64/-/ffprobe-darwin-arm64-9.0.2.tgz",
+      "sha256": "6afb693336d068f26ec8d19f5a4423fefd806971c46558ac04aed2cd90cf1c8e",
+      "binarySha256": "2738aa46a7f9acbc8ab09a6715554c90f7de603171ac403726765685df6a0059"
+    }
+  },
+  "darwin-x64": {
+    "yt-dlp": {
+      "version": "2026.12.12",
+      "url": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp_macos.zip",
+      "sha256": "29148ce37b511c90c7df1972b0c42746b20eef22dfc307224a1364ca3b5e1991",
+      "binarySha256": "ee3024c4b2203dd13b523b539dc63f44ac9595c6365ca8996bc40b4fadcf7d22"
+    },
+    "deno": {
+      "version": "v2.9.9",
+      "url": "https://github.com/denoland/deno/releases/download/v2.9.9/deno-x86_64-apple-darwin.zip",
+      "sha256": "a9b39ef1fb1839eb3a5c37573f3967ce43be4ea0cc0592cacec7a924b2f9e6cb",
+      "binarySha256": "020cfa102189d8da4f8d4f0b74490edec1d8211033a55af2eba144740b51a9f1"
+    },
+    "ffmpeg": {
+      "version": "9.0.2",
+      "url": "https://registry.npmjs.org/@seankit/ffmpeg-darwin-x64/-/ffmpeg-darwin-x64-9.0.2.tgz",
+      "sha256": "5a725a07553bed84e9bdc96ccefd2874499f78d243a7e722cf3278ac36cd6448",
+      "binarySha256": "b25689cf2211c0582d317e849912769a1f1c93904fe102c485b5364a425633d1"
+    },
+    "ffprobe": {
+      "version": "9.0.2",
+      "url": "https://registry.npmjs.org/@seankit/ffprobe-darwin-x64/-/ffprobe-darwin-x64-9.0.2.tgz",
+      "sha256": "d8b524bd80e0fadf258873df5b91ae2f258112eb8d214066f41a66364f90afd0",
+      "binarySha256": "b5df9964b0c2048318fafedcd4e3bbafbc561033cee77de8da1840685d8a9d0d"
+    }
+  },
+  "win32-x64": {
+    "yt-dlp": {
+      "version": "2026.12.12",
+      "url": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp.exe",
+      "sha256": "4ecf269cf8d492df9a1e5c8b52658a2b531bb18cb7739045229707fa3d8c76b6"
+    },
+    "deno": {
+      "version": "v2.9.9",
+      "url": "https://github.com/denoland/deno/releases/download/v2.9.9/deno-x86_64-pc-windows-msvc.zip",
+      "sha256": "efdeb5d780faba02b4af2dddaaae6b360c188f97f0e43774df56e0240b7aeade",
+      "binarySha256": "0c4af03c7512cd49fb3133539a75d4df13359ea4dc60fbf0029c8303ec061b88"
+    },
+    "ffmpeg": {
+      "version": "9.0.2",
+      "url": "https://registry.npmjs.org/@seankit/ffmpeg-win32-x64/-/ffmpeg-win32-x64-9.0.2.tgz",
+      "sha256": "9a037451895b21fbfe839d7c95ec2cb314d57ad2a682126b160f1feb1cbf432f",
+      "binarySha256": "3256173f3f8bffd7df12227c68adf68025edb1832273a9530688a7bb1ed8edec"
+    },
+    "ffprobe": {
+      "version": "9.0.2",
+      "url": "https://registry.npmjs.org/@seankit/ffprobe-win32-x64/-/ffprobe-win32-x64-9.0.2.tgz",
+      "sha256": "7934af08d4f063a11c53fa09242c66b84437afd9dbd79b75546428a2173ca21d",
+      "binarySha256": "f0d36ecbbdd3bcfac3efa078c96c7271c2e68b3810595552ac3b7f17e9a65c52"
+    }
+  },
+  "licenses": {
+    "Deno-MIT.md": {
+      "url": "https://raw.githubusercontent.com/denoland/deno/v2.9.9/LICENSE.md",
+      "sha256": "f62497fffecc0852960c8d3e6934b9db86d16396e9b604072e923892cae3a588"
+    },
+    "yt-dlp-Unlicense.txt": {
+      "url": "https://raw.githubusercontent.com/yt-dlp/yt-dlp/2026.12.12/LICENSE",
+      "sha256": "7e12e5df4bae12cb21581ba157ced20e1986a0508dd10d0e8a4ab9a4cf94e85c"
+    },
+    "yt-dlp-THIRD_PARTY_LICENSES.txt": {
+      "url": "https://raw.githubusercontent.com/yt-dlp/yt-dlp/2026.12.12/THIRD_PARTY_LICENSES.txt",
+      "sha256": "510233b06ab5222b087d3384ac82ee3f369fde9991fb71e08175d88b72383584"
+    }
+  },
+  "ocr": {
+    "chi_sim": "b8a23f10c7de500891eb458a8adc9cc58ab7f242f08b7d149f5e9aea4ad5db7c",
+    "eng": "45b4cb346724ac1774f1c36f42f182b887bcdb28ebe63e6fff90ac41f3fcff91"
+  },
+  "ocrTreeSha256": "d5081124ccc2c7fec460ec15e38fdd4762f3de1e67ada4961c8a8e11621e6823",
+  "darwin-arm64-tree": "4b7092eff36717e7df5b502d744b11a8b889cd1015a0d7302fceb995a4294c76",
+  "darwin-x64-tree": "1fcd52b9e816b86e6b2a4d0640538b28af5c50cdd5e84e867dc07162fb7b1757",
+  "win32-x64-tree": "322cde1a6ae66d99e69721388f7f700ab02ceca91c36f665bc43f08ca891427e"
+}

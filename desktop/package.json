@@ -1,0 +1,32 @@
+{
+  "name": "zurenze-toolbox-desktop",
+  "version": "4.0.0",
+  "description": "工具箱（双端版）",
+  "productName": "工具箱（双端版）",
+  "author": "zurenze1",
+  "homepage": "https://github.com/zurenze1/screenshot-translate-video-downloader",
+  "license": "MIT",
+  "main": "main.cjs",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "prepare-vendor": "node scripts/prepare-vendor.cjs",
+    "start": "electron .",
+    "check": "node scripts/check.cjs",
+    "build": "node scripts/build.cjs",
+    "smoke": "node test/smoke.cjs"
+  },
+  "dependencies": {
+    "tesseract.js": "7.0.0"
+  },
+  "devDependencies": {
+    "@electron/asar": "4.3.4",
+    "@electron/get": "5.1.1",
+    "@tesseract.js-data/chi_sim": "1.0.0",
+    "@tesseract.js-data/eng": "1.0.0",
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0",
+    "playwright-core": "1.66.1"
+  }
+}

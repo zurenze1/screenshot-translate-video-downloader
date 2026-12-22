@@ -1,0 +1,114 @@
+name: Desktop packages
+on:
+  push:
+    branches: ['**']
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            target: darwin-arm64
+          - os: macos-15-intel
+            target: darwin-x64
+          - os: windows-2025
+            target: win32-x64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Verify native target and release tag
+        env:
+          EXPECTED: ${{ matrix.target }}
+        run: |
+          node -e "const {strictEqual}=require('node:assert'); strictEqual(process.platform+'-'+process.arch,process.env.EXPECTED); if(process.env.GITHUB_REF_TYPE==='tag') strictEqual(process.env.GITHUB_REF_NAME,'v'+require('./package.json').version)"
+      - run: npm ci --no-audit --no-fund --ignore-scripts
+      - run: npm run prepare-vendor
+      - run: npm run check
+      - run: node --test test/backend.test.cjs
+      - run: npm run build
+      - name: Mount DMG, open ZIP and exercise the packaged app
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd dist
+          shasum -a 256 -c *.sha256
+          hdiutil verify *.dmg
+          mount="$RUNNER_TEMP/ToolboxMount"
+          mkdir -p "$mount"
+          hdiutil attach -readonly -nobrowse -mountpoint "$mount" *.dmg
+          codesign --verify --strict --deep "$mount/"*.app
+          hdiutil detach "$mount"
+          ditto -xk *.zip "$RUNNER_TEMP/ToolboxZip"
+          codesign --verify --strict --deep "$RUNNER_TEMP/ToolboxZip/"*.app
+          cd ..
+          npm run smoke -- "$RUNNER_TEMP/ToolboxZip/工具箱（双端版）.app/Contents/MacOS/工具箱（双端版）"
+      - name: Install and exercise the Windows package
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $installer = Get-Item dist/Toolbox-*.exe
+          $digest = (Get-FileHash $installer.FullName -Algorithm SHA256).Hash
+          if ((Get-Content dist/*.sha256 -Raw).Trim() -ne "$digest  $($installer.Name)") { throw 'Checksum mismatch' }
+          $dir = Join-Path $env:RUNNER_TEMP 'ToolboxInstall'
+          $proc = Start-Process -Wait -PassThru -FilePath $installer.FullName -ArgumentList "/S /D=$dir"
+          if ($proc.ExitCode -ne 0) { throw "Installer exited $($proc.ExitCode)" }
+          npm run smoke -- "$dir\Toolbox.exe"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: toolbox-${{ matrix.target }}
+          if-no-files-found: error
+          compression-level: 0
+          path: |
+            desktop/dist/Toolbox-*.dmg
+            desktop/dist/Toolbox-*.zip
+            desktop/dist/Toolbox-*.exe
+            desktop/dist/Toolbox-*.sha256
+
+  release:
+    if: github.repository == 'zurenze1/screenshot-translate-video-downloader' && github.event_name == 'push' && github.ref_type == 'tag'
+    needs: build
+    permissions:
+      contents: write
+      actions: read
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: toolbox-*
+          merge-multiple: true
+          path: packages
+      - name: Verify assets and publish this tag
+        working-directory: packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cat Toolbox-*.sha256 > SHA256SUMS.txt
+          sha256sum --check --strict SHA256SUMS.txt
+          version="${GITHUB_REF_NAME#v}"
+          assets=(Toolbox-"$version"-darwin-{arm64,x64}.{dmg,zip} Toolbox-"$version"-win32-x64.exe)
+          test "$(wc -l < SHA256SUMS.txt)" -eq 5
+          for file in "${assets[@]}"; do test -s "$file"; grep -Fq "  $file" SHA256SUMS.txt; done
+          repo="https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME"
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "工具箱（双端版） $version" \
+            --notes "Windows 选 win32-x64.exe，苹果芯片 Mac 选 darwin-arm64，Intel Mac 选 darwin-x64。Mac 为临时签名，未公证。Windows 未签名。请核对 SHA256SUMS.txt。[安装与权限]($repo/docs/desktop.md) · [第三方许可、对应源码与构建资料]($repo/THIRD_PARTY_NOTICES.md)" \
+            "${assets[@]}" SHA256SUMS.txt

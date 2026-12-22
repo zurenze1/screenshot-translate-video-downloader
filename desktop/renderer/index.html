@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob: toolbox-media: https:; media-src 'self' blob: toolbox-media: https: http:; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>工具箱</title>
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="core.js"></script>
+  <script defer src="capture.js"></script>
+  <script defer src="materials.js"></script>
+  <script defer src="video.js"></script>
+  <script defer src="record.js"></script>
+</head>
+<body>
+<div id="shell" hidden>
+  <aside>
+    <div class="brand"><i data-icon="box"></i><span>工具箱</span></div>
+    <nav id="nav" aria-label="工具"></nav>
+    <nav class="foot" aria-label="管理">
+      <button data-page="tools" data-icon="plus">自定义工具</button>
+      <button data-page="settings" data-icon="settings">设置与权限</button>
+    </nav>
+  </aside>
+  <main>
+    <header><h1 tabindex="-1" id="title">首页</h1><button data-page="jobs" data-icon="history">任务记录<span id="taskCount" hidden></span></button></header>
+    <section id="home">
+      <button data-page="relay" class="hero">
+        <span><strong>中转站</strong><span id="heroInfo">集中管理截图、录屏和文件</span><b>打开中转站 <i data-icon="right"></i></b></span>
+        <svg viewBox="0 0 300 180" aria-hidden="true">
+          <g fill="none" stroke="#afdbc1" opacity=".26">
+            <circle cx="155" cy="95" r="123"/><circle cx="155" cy="95" r="95"/>
+            <ellipse cx="160" cy="96" rx="154" ry="55" transform="rotate(-22 160 96)"/>
+          </g>
+          <path d="M53 55Q52 40 66 40H115L135 57H223Q235 57 233 69L222 153H70Z" fill="#8cc3a7"/>
+          <g transform="rotate(-14 145 92)">
+            <rect x="88" y="15" width="83" height="103" rx="8" fill="#fff9e6"/>
+            <circle cx="113" cy="41" r="12" fill="#efb665"/>
+            <path d="m96 77 18-18 12 10 22-26 14 13v29H96" fill="#74a58c"/>
+          </g>
+          <g transform="rotate(12 185 67)">
+            <rect x="146" y="27" width="73" height="80" rx="10" fill="#f7c575"/>
+            <path d="M173 43v29l23-15z" fill="#fff9ed"/>
+          </g>
+          <path d="M61 94Q59 81 73 81H235Q248 81 245 95L231 149Q229 157 219 157H83Q73 157 71 147Z" fill="#efe4bf"/>
+          <path d="M71 84H235Q246 84 244 95L233 142Q230 151 220 151H84Q77 151 74 143L63 95Q61 84 71 84Z" fill="#faf3d7"/>
+          <rect x="128" y="99" width="48" height="9" rx="4.5" fill="#baab81"/>
+          <path fill="#ffe6a0" d="M45 80l3 11 10 3-10 3-3 11-3-11-10-3 10-3zm202-60 3 9 9 3-9 3-3 9-3-9-9-3 9-3z"/>
+        </svg>
+      </button>
+      <div class="row separate"><h2>常用工具</h2></div>
+      <div id="cards" class="cards"></div>
+      <div class="row separate"><h2>我的工具</h2><button class="plain" data-page="tools" data-icon="plus">添加与管理</button></div>
+      <div id="pins" class="cards"></div>
+    </section>
+    <section id="relay" hidden>
+      <div class="row">
+        <input id="filter" type="search" class="grow" placeholder="搜索素材名称" aria-label="搜索素材名称">
+        <select id="kind" aria-label="筛选素材"><option value="">全部类型</option><option value="image">图片</option><option value="video">视频</option><option value="file">其他文件</option></select>
+        <button id="import" data-icon="plus" class="primary">导入文件</button>
+      </div>
+      <div class="row bar">
+        <label><input type="checkbox" id="selectAll"><span id="count">全选</span></label>
+        <span class="grow"></span>
+        <button id="open">打开</button><button id="copy">复制</button><button id="export">导出到…</button>
+        <button id="sendEagle">存入 Eagle</button><button class="danger" id="trash">删除</button>
+      </div>
+      <div class="dropZone" id="dropRelay">
+        <div id="gallery" class="cards" aria-label="素材"></div>
+        <p class="tip center" id="relayHint"></p>
+      </div>
+    </section>
+    <section id="translate" hidden>
+      <div class="row">
+        <button id="direction" data-icon="switch" title="自动判断原文语言，点击切换翻译方向。清空后恢复自动判断。">英文 → 中文</button>
+        <label><input id="alwaysOnTop" type="checkbox">窗口置顶</label>
+        <span class="grow"></span>
+        <button id="imagePick" data-icon="image">选择图片</button>
+        <input id="ocrFile" type="file" accept="image/*" hidden>
+        <button class="primary" data-mode="translate" data-icon="scan">截图翻译</button>
+      </div>
+      <div class="columns">
+        <div class="panel textBox">
+          <div class="row separate"><h3>原文</h3><button id="clearText" class="plain">清空</button></div>
+          <textarea id="original" aria-label="原文" placeholder="输入文字，或粘贴文字、图片自动翻译"></textarea>
+          <div class="row separate"><small id="characters">0 字</small><button id="translateNow">重新翻译</button></div>
+        </div>
+        <div class="panel textBox tint">
+          <div class="row separate"><h3>译文</h3><button id="copyText" data-icon="copy" class="plain" disabled>复制译文</button></div>
+          <textarea id="translated" readonly aria-label="译文" placeholder="译文将显示在这里"></textarea>
+          <p id="translationStatus" role="status"></p>
+        </div>
+      </div>
+      <p class="tip">图片在本机识字。输入或识别出的文字会发送给网络翻译服务。</p>
+    </section>
+    <section id="download" hidden>
+      <div class="panel stack">
+        <label for="downloadLink">视频链接</label>
+        <div class="row"><input id="downloadLink" class="grow" type="url" placeholder="粘贴视频链接或分享文字"><button id="inspect" class="primary">解析链接</button></div>
+        <div id="mediaInfo" class="row" hidden><img id="cover" referrerpolicy="no-referrer" alt="" hidden><div class="grow"><h3 id="mediaTitle"></h3><small id="mediaDuration"></small></div></div>
+        <div class="row"><label class="grow">画质<select id="quality" class="grow" disabled><option>请先解析链接</option></select></label><label><input id="audioOnly" type="checkbox">仅音频</label><label><input id="removeMark" type="checkbox">去水印</label></div>
+        <div class="row folder"><span>保存到</span><span class="grow" id="downloadDir"></span><button data-choose="download">更改目录</button></div>
+        <div class="row end"><button id="toClip" disabled>截取片段</button><button id="downloadStart" data-icon="download" class="primary" disabled>开始下载</button></div>
+      </div>
+      <h2>下载记录</h2><div id="downloads"></div>
+    </section>
+    <section id="clip" hidden>
+      <div class="row"><input id="clipLink" class="grow" type="url" aria-label="视频链接" placeholder="粘贴视频链接，或拖入本地视频"><button id="clipLoad">载入链接</button><button id="clipPick" class="primary" data-icon="folder">本地视频</button></div>
+      <p class="tip" id="clipTitle" hidden></p>
+      <div id="clipStage" class="stage">
+        <p id="clipPrompt">载入视频后，在画面上拖动框选区域</p>
+        <video id="player" playsinline preload="metadata" hidden></video>
+        <div id="marks" hidden></div>
+      </div>
+      <div class="row"><button id="play" disabled>播放</button><input id="seek" class="grow" type="range" min="0" max="1" step="0.001" value="0" aria-label="视频进度" disabled><small id="clock">00:00 / 00:00</small></div>
+      <fieldset class="panel stack" id="clipControls" disabled>
+        <div class="row range">
+          <label>起点<input id="start" type="number" min="0" step="0.001" value="0">秒</label><button id="setStart">设为当前</button>
+          <label>终点<input id="end" type="number" min="0" step="0.001" value="0">秒</label><button id="setEnd">设为当前</button>
+          <button id="preview">预览片段</button>
+        </div>
+        <div class="row"><label>字幕<select id="subtitle"><option value="keep">保留</option><option value="erase">抹除</option><option value="crop">裁掉</option></select></label>
+          <label>框选<select id="drawMode"><option value="watermark">水印</option><option value="subtitle" disabled>字幕</option></select></label>
+          <small class="grow" id="markCount">尚未框选</small><button id="undo" disabled>撤销</button><button id="clearMarks" disabled>清除选区</button>
+        </div>
+        <small id="markHint">在画面上逐个框选要抹除的水印。</small>
+        <div class="row folder"><span>保存到</span><span class="grow" id="clipDir"></span><button data-choose="clip">更改目录</button><button id="clipExport" class="primary">导出片段</button></div>
+      </fieldset>
+      <div id="clipJobs"></div>
+    </section>
+    <section id="record" hidden>
+      <fieldset id="recordSetup">
+        <div class="row">
+          <div class="tabs" id="recordMode"><button value="screen" aria-pressed="true">屏幕</button><button value="window" aria-pressed="false">窗口</button><button value="region" aria-pressed="false">区域</button></div>
+          <span class="grow"></span><button id="refreshSources" data-icon="refresh">刷新来源</button>
+        </div>
+        <div id="sources" class="cards"></div>
+        <div id="regionPanel" class="row panel" hidden><span id="regionInfo" class="grow">请先框选录制范围</span><button id="setRegion" data-icon="scan">选择区域</button></div>
+        <div class="row panel"><label><input type="checkbox" id="systemAudio">系统声音</label><label><input type="checkbox" id="microphone">麦克风</label><span class="grow"></span><label><input type="checkbox" id="quick">停止后直接存入中转站</label></div>
+        <div id="recoveries" hidden></div>
+      </fieldset>
+      <div class="row recordBar"><strong id="elapsed">00:00:00</strong><span class="grow" role="status" id="recordStatus"></span>
+        <button id="startRecording" data-icon="record" class="primary" disabled>开始录制</button>
+        <button id="stopRecording" data-icon="stop" class="stop" hidden>停止录制</button>
+      </div>
+      <div id="recordPreview" hidden>
+        <video id="recording" playsinline controls></video>
+        <div class="row"><label class="grow">名称<input id="recordName" class="grow" maxlength="120"></label>
+          <button id="discardRecording" class="danger">放弃录制</button>
+          <button id="anotherRecording" title="保留本次暂存，开始新的录制">再录一段</button>
+          <button id="saveRecording" class="primary">保存到中转站</button>
+        </div>
+      </div>
+      <p class="tip" id="recordHint">仅在开启麦克风并开始录制时申请麦克风权限。</p>
+    </section>
+    <section id="eagle" hidden>
+      <div class="panel stack">
+        <div class="row"><label class="grow">目标文件夹<select class="grow" id="folders"></select></label><button id="readFolders" data-icon="refresh">读取文件夹</button></div>
+        <div id="eagleFiles" class="stack"></div>
+        <label for="annotation">共同备注</label><textarea id="annotation" rows="3" placeholder="可选"></textarea>
+        <div class="row end"><button data-page="relay">返回中转站</button><button id="eagleImport" class="primary" disabled>导入 Eagle</button></div>
+      </div>
+      <p role="status" id="eagleStatus">请打开本机 Eagle 并载入素材库。导入后保留中转站副本。</p>
+    </section>
+    <section id="tools" hidden>
+      <div class="panel stack">
+        <label>名称<input class="grow" id="toolName" placeholder="工具名称" maxlength="60"></label>
+        <label>网址<input class="grow" id="toolUrl" type="url" placeholder="https://…   留空可选择本机应用"></label>
+        <div class="row end"><button id="addTool" class="primary" data-icon="plus">选择本机应用</button></div>
+      </div>
+      <div id="toolList"></div>
+    </section>
+    <section id="jobs" hidden><div id="jobList"></div></section>
+    <section id="settings" hidden>
+      <div class="row"><strong id="version" class="grow"></strong><button id="refreshSettings" data-icon="refresh">重新检查</button></div>
+      <h2>中转站</h2>
+      <div class="panel">
+        <label><input id="watchScreenshots" type="checkbox">自动收集新系统截图</label>
+        <p class="tip">开启后，将新保存的系统截图复制到中转站。关闭后停止收集，已有素材保留。</p>
+      </div>
+      <h2>系统权限</h2><div class="panel" id="permissions"></div>
+      <h2>全局快捷键</h2><div class="panel" id="shortcuts"></div>
+      <h2>内置组件</h2><div class="panel" id="components"></div>
+      <p class="tip" id="dataDir"></p>
+    </section>
+  </main>
+</div>
+<div id="capture" hidden>
+  <img id="frame" draggable="false" alt="屏幕静帧">
+  <div id="selection" hidden><span></span></div>
+  <div id="captureTip" role="status">正在读取屏幕…</div>
+</div>
+<dialog id="confirmDialog">
+  <h2 id="question"></h2><p id="explain"></p>
+  <form method="dialog" class="row end"><button autofocus value="cancel">取消</button><button id="agree" value="agree" class="stop">确定</button></form>
+</dialog>
+<div role="status" id="notice" hidden><span></span><button class="plain" aria-label="关闭提示">×</button></div>
+</body></html>
