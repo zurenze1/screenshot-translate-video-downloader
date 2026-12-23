@@ -22,16 +22,14 @@ final class ClipboardHistoryWatcher {
     func start() {
         guard timer == nil else { return }
         baseline = pasteboard.changeCount
-        // Also suspend an app launched while the session is already locked.
-        if let session = CGSessionCopyCurrentDictionary() as? [String: Any], session["CGSSessionScreenIsLocked"] as? Bool == true { suspended.insert("lock") }
         let distributed = DistributedNotificationCenter.default()
         for (name, reason, pause) in [("com.apple.screenIsLocked", "lock", true), ("com.apple.screenIsUnlocked", "lock", false)] {
             let token = distributed.addObserver(forName: .init(name), object: nil, queue: .main) { [weak self] _ in self?.suspend(reason, active: pause) }
             observers.append((distributed, token))
         }
         let center = NSWorkspace.shared.notificationCenter
-        for (name, pause) in [(NSWorkspace.willSleepNotification, true), (NSWorkspace.didWakeNotification, false), (NSWorkspace.sessionDidResignActiveNotification, true), (NSWorkspace.sessionDidBecomeActiveNotification, false)] {
-            let reason = (name == NSWorkspace.willSleepNotification || name == NSWorkspace.didWakeNotification) ? "sleep" : "session"
+        for (name, pause) in [(NSWorkspace.screensDidSleepNotification, true), (NSWorkspace.screensDidWakeNotification, false), (NSWorkspace.willSleepNotification, true), (NSWorkspace.didWakeNotification, false), (NSWorkspace.sessionDidResignActiveNotification, true), (NSWorkspace.sessionDidBecomeActiveNotification, false)] {
+            let reason = (name == NSWorkspace.screensDidSleepNotification || name == NSWorkspace.screensDidWakeNotification) ? "screen" : ((name == NSWorkspace.willSleepNotification || name == NSWorkspace.didWakeNotification) ? "sleep" : "session")
             let token = center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in self?.suspend(reason, active: pause) }
             observers.append((center, token))
         }

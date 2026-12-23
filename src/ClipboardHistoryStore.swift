@@ -42,6 +42,7 @@ final class ClipboardHistoryStore {
                       decoded.records.allSatisfy({ $0.text.utf8.count <= Self.maxBytes }),
                       decoded.records.reduce(0, { $0 + $1.text.utf8.count }) <= Self.totalBytes else { throw CocoaError(.fileReadCorruptFile) }
                 state = decoded
+                state.enabled = false // Recording requires an explicit action in each app session.
             }
         } catch { self.error = "历史文件无法读取，已停止记录；原文件保留，请勿覆盖。" }
     }

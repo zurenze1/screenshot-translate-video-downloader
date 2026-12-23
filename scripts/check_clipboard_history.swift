@@ -34,7 +34,7 @@ enum ToolboxEnvironment { static var dataRoot: URL { URL(fileURLWithPath: Comman
         precondition(pb.string(forType: .string) == texts[0] && s.state.records.count == 4)
         print("PASS baseline, default off, three exact texts, domain search, dedup and recopy without loop")
         w.setEnabled(false); write("暂停内容"); w.poll(); w.setEnabled(true); w.poll(); precondition(s.state.records.count == 4)
-        for reason in ["lock", "sleep", "session"] {
+        for reason in ["lock", "sleep", "screen", "session"] {
             w.suspend(reason, active: true); write(reason); w.poll(); w.suspend(reason, active: false); w.poll(); precondition(s.state.records.count == 4)
         }
         NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.sessionDidResignActiveNotification, object: nil)
@@ -48,7 +48,7 @@ enum ToolboxEnvironment { static var dataRoot: URL { URL(fileURLWithPath: Comman
         source = nil; write("未知来源"); w.poll(); source = s.state.excludedApps[0]; write("密码管理器合成"); w.poll(); source = "synthetic.writer"
         write(String(repeating: "x", count: 65537)); w.poll(); write("  \n"); w.poll(); precondition(s.state.records.count == 4)
         print("PASS sensitive markers, images/files, excluded and unknown sources, empty and oversized text")
-        precondition(s.togglePin(selected.id) == nil); let reopened = store("watcher")
+        precondition(s.togglePin(selected.id) == nil); let reopened = store("watcher"); precondition(!reopened.state.enabled)
         precondition(reopened.state.records.first(where: { $0.id == selected.id })!.pinned)
         s.clear(includingPins: false); precondition(s.state.records.count == 1); _ = s.togglePin(selected.id); s.remove(selected.id); precondition(s.state.records.isEmpty)
         _ = s.insert("清除合成", source: "test"); s.clear(includingPins: true); precondition(store("watcher").state.records.isEmpty)
