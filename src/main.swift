@@ -734,7 +734,7 @@ enum Toast {
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        if ToolboxEnvironment.isPreview { WorkflowController.shared.show() }
+        if ToolboxEnvironment.isPreview { shelf.showClipboardHistory() }
         return true
     }
 
