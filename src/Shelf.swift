@@ -260,8 +260,10 @@ final class ShelfController: NSObject, NSDraggingSource, NSWindowDelegate, NSSea
     private let grid = ShelfGrid()
     private let titleLabel = NSTextField(labelWithString: "")
     private let emptyLabel = RelayEmptyView(frame: .zero)
-    private let filters = NSSegmentedControl(labels: ["全部", "图片", "视频", "文件"], trackingMode: .selectOne, target: nil, action: nil)
+    private let filters = NSSegmentedControl(labels: ["全部素材", "图片", "视频", "文件", "复制历史"], trackingMode: .selectOne, target: nil, action: nil)
     private let search = NSSearchField()
+    private let clipboardView = ClipboardHistoryView(frame: .zero)
+    private var materialControls: [NSView] = []
     private var filter: RelayKind { RelayKind(rawValue: filters.selectedSegment) ?? .all }
     private var visibleItems: [URL] {
         let query = search.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -374,6 +376,9 @@ final class ShelfController: NSObject, NSDraggingSource, NSWindowDelegate, NSSea
             emptyLabel.widthAnchor.constraint(equalTo: scroll.widthAnchor, constant: -40),
             emptyLabel.heightAnchor.constraint(equalToConstant: 220),
         ])
+        materialControls = [top, search, scroll, hint, bottom, emptyLabel]
+        clipboardView.translatesAutoresizingMaskIntoConstraints = false; clipboardView.isHidden = true; content.addSubview(clipboardView)
+        NSLayoutConstraint.activate([clipboardView.topAnchor.constraint(equalTo: filterBar.bottomAnchor, constant: 8), clipboardView.leadingAnchor.constraint(equalTo: content.leadingAnchor), clipboardView.trailingAnchor.constraint(equalTo: content.trailingAnchor), clipboardView.bottomAnchor.constraint(equalTo: content.bottomAnchor)])
         NotificationCenter.default.addObserver(self, selector: #selector(layoutCells), name: NSView.frameDidChangeNotification, object: scroll)
         scroll.postsFrameChangedNotifications = true
         NotificationCenter.default.addObserver(forName: .init("relayThumbnailReady"), object: nil, queue: .main) { [weak self] _ in self?.cells.forEach { $0.needsDisplay = true } }
@@ -397,7 +402,7 @@ final class ShelfController: NSObject, NSDraggingSource, NSWindowDelegate, NSSea
         }
         ShelfStore.shared.reload()
         reloadCells()
-        ToolWindowPresenter.show(panel, focus: grid)
+        ToolWindowPresenter.show(panel, focus: filters.selectedSegment == 4 ? clipboardView : grid)
     }
 
     private func reloadCells() {
@@ -411,7 +416,7 @@ final class ShelfController: NSObject, NSDraggingSource, NSWindowDelegate, NSSea
             grid.addSubview(c)
             return c
         }
-        emptyLabel.isHidden = !items.isEmpty
+        emptyLabel.isHidden = filters.selectedSegment == 4 || !items.isEmpty
         emptyLabel.filtered = !ShelfStore.shared.items.isEmpty
         updateTitle()
         layoutCells()
@@ -578,7 +583,13 @@ final class ShelfController: NSObject, NSDraggingSource, NSWindowDelegate, NSSea
         }
     }
 
-    @objc private func filterChanged() { selection = []; reloadCells() }
+    @objc private func filterChanged() {
+        selection = []; reloadCells()
+        let history = filters.selectedSegment == 4
+        materialControls.forEach { $0.isHidden = history }; emptyLabel.isHidden = history || !visibleItems.isEmpty
+        clipboardView.isHidden = !history
+    }
+    func showClipboardHistory() { filters.selectedSegment = 4; filterChanged(); show() }
     func controlTextDidChange(_ obj: Notification) { selection = []; reloadCells() }
     @objc private func addFiles() {
         NSApp.activate(ignoringOtherApps: true)

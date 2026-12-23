@@ -12,8 +12,12 @@ repo = Path(__file__).resolve().parent.parent
 parser = argparse.ArgumentParser()
 parser.add_argument('--build-only', action='store_true')
 parser.add_argument('--preview', action='store_true')
+parser.add_argument('--clipboard-test', action='store_true', help='Use an isolated named clipboard; requires --preview')
 parser.add_argument('--output-dir', type=Path)
+parser.add_argument('--preview-data-dir', type=Path, help='Isolated preview data directory; requires --preview')
 args = parser.parse_args()
+if args.clipboard_test and not args.preview: parser.error('--clipboard-test requires --preview')
+if args.preview_data_dir and (not args.preview or not args.preview_data_dir.is_absolute()): parser.error('--preview-data-dir requires --preview and an absolute path')
 stamp = datetime.now().strftime('%Y%m%d-%H%M%S')
 work = (args.output_dir or repo / '.work' / 'install-backups' / stamp).resolve()
 app = work / ('工具箱预览.app' if args.preview else '工具箱.app')
@@ -34,7 +38,9 @@ print('正在编译工具箱…', flush=True)
 subprocess.run(command, check=True)
 info = plistlib.loads((repo / 'src/Info.plist').read_bytes())
 if args.preview:
-    info.update(CFBundleIdentifier='com.zurenze.toolbox.preview', CFBundleName='工具箱预览', CFBundleDisplayName='工具箱预览', ToolboxPreview=True, ToolboxDataDirectory=str(work / 'PreviewData'))
+    info.update(CFBundleIdentifier='com.zurenze.toolbox.preview', CFBundleName='工具箱预览', CFBundleDisplayName='工具箱预览', ToolboxPreview=True, ToolboxDataDirectory=str(args.preview_data_dir or work / 'PreviewData'))
+if args.clipboard_test:
+    info.update(CFBundleIdentifier='com.zurenze.toolbox.clipboard-test', ToolboxClipboardTest=True)
 (contents / 'Info.plist').write_bytes(plistlib.dumps(info))
 shutil.copy2(repo / 'src/AppIcon.icns', contents / 'Resources/AppIcon.icns')
 for notice in ['LICENSE', 'THIRD_PARTY_NOTICES.md']:

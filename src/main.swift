@@ -553,10 +553,12 @@ enum Toast {
         }
         if ToolboxEnvironment.isPreview {
             buildStatusItem()
-            WorkflowController.shared.show()
+            ClipboardHistoryWatcher.shared.start()
+            shelf.showClipboardHistory()
             return // Preview uses its own data, no global shortcuts, login item or screenshot watcher.
         }
         watcher.start()
+        ClipboardHistoryWatcher.shared.start()
         if #available(macOS 14.0, *) {
             let st = ToolboxHubController()
             st.onTranslateField = { [weak self] in self?.translateFocusedField() }
@@ -624,7 +626,7 @@ enum Toast {
             let item = NSMenuItem(title: title, action: action, keyEquivalent: ""); item.target = self; tools.addItem(item)
         }
         tools.addItem(.separator())
-        for (title, action) in [("素材交接（选段 / 手机互传）…", #selector(menuWorkflows)), ("文案历史（Maccy）", #selector(menuHistory))] {
+        for (title, action) in [("素材交接（选段 / 手机互传）…", #selector(menuWorkflows)), ("复制历史（内置）", #selector(menuClipboardHistory)), ("文案历史（Maccy）", #selector(menuHistory))] {
             let item = NSMenuItem(title: title, action: action, keyEquivalent: ""); item.target = self; tools.addItem(item)
         }
         for (title, action) in [("添加工具…", #selector(menuAddTool))] {
@@ -654,6 +656,7 @@ enum Toast {
 
         _ = add("添加工具…", #selector(menuAddTool))
         _ = add("素材交接（选段 / 手机互传）…", #selector(menuWorkflows))
+        _ = add("复制历史（内置）", #selector(menuClipboardHistory))
         _ = add("文案历史（Maccy）", #selector(menuHistory))
         m.addItem(.separator())
         _ = add("输入框：中文 → 英文", #selector(menuField), "e", .option)
@@ -721,6 +724,7 @@ enum Toast {
     @objc private func menuDownload() { downloader.show() }
     @objc private func menuClip() { ClipEditor.shared.show() }
     @objc private func menuWorkflows() { WorkflowController.shared.show() }
+    @objc private func menuClipboardHistory() { shelf.showClipboardHistory() }
     @objc private func menuHistory() { ExternalTools.shared.open(.maccy) }
     @objc private func menuRecord() { RecordingEntry.show() }
 
