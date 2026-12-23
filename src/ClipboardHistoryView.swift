@@ -43,6 +43,7 @@ final class ClipboardHistoryView: NSView, NSTableViewDataSource, NSTableViewDele
     private func refreshStatus() {
         status.stringValue = watcher.status + " · \(items.count) 条" + (watcher.message.map { " · " + $0 } ?? "")
         toggle.title = watcher.store.state.enabled ? "暂停记录" : "开启记录"; toggle.isEnabled = watcher.store.error == nil
+        ProductTheme.styleButton(toggle)
     }
     private func reload() {
         let id = selected?.id
