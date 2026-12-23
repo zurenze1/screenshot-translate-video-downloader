@@ -547,16 +547,19 @@ enum Toast {
         if !ToolboxEnvironment.isPreview { Translator.shared.warmUp() }
         buildMainMenu()
         shelf = ShelfController()
+        NotificationCenter.default.addObserver(self, selector: #selector(menuClipboardHistory), name: .init("toolboxOpenClipboardHistory"), object: nil)
         shelf.onTranslate = { [weak self] text in
             if let t = text { self?.panel.show(text: t) }
             else { self?.panel.show(text: nil, hint: "这张图上没有识别到文字。") }
         }
         if ToolboxEnvironment.isPreview {
             buildStatusItem()
-            WorkflowController.shared.show()
+            ClipboardHistoryWatcher.shared.start()
+            shelf.showClipboardHistory()
             return // Preview uses its own data, no global shortcuts, login item or screenshot watcher.
         }
         watcher.start()
+        ClipboardHistoryWatcher.shared.start()
         if #available(macOS 14.0, *) {
             let st = ToolboxHubController()
             st.onTranslateField = { [weak self] in self?.translateFocusedField() }
@@ -624,7 +627,7 @@ enum Toast {
             let item = NSMenuItem(title: title, action: action, keyEquivalent: ""); item.target = self; tools.addItem(item)
         }
         tools.addItem(.separator())
-        for (title, action) in [("素材交接（选段 / 手机互传）…", #selector(menuWorkflows)), ("文案历史（Maccy）", #selector(menuHistory))] {
+        for (title, action) in [("素材交接（选段 / 手机互传）…", #selector(menuWorkflows)), ("复制历史（内置）", #selector(menuClipboardHistory))] {
             let item = NSMenuItem(title: title, action: action, keyEquivalent: ""); item.target = self; tools.addItem(item)
         }
         for (title, action) in [("添加工具…", #selector(menuAddTool))] {
@@ -654,7 +657,7 @@ enum Toast {
 
         _ = add("添加工具…", #selector(menuAddTool))
         _ = add("素材交接（选段 / 手机互传）…", #selector(menuWorkflows))
-        _ = add("文案历史（Maccy）", #selector(menuHistory))
+        _ = add("复制历史（内置）", #selector(menuClipboardHistory))
         m.addItem(.separator())
         _ = add("输入框：中文 → 英文", #selector(menuField), "e", .option)
         _ = add("中转站", #selector(menuShelf), "z", .option)
@@ -721,7 +724,7 @@ enum Toast {
     @objc private func menuDownload() { downloader.show() }
     @objc private func menuClip() { ClipEditor.shared.show() }
     @objc private func menuWorkflows() { WorkflowController.shared.show() }
-    @objc private func menuHistory() { ExternalTools.shared.open(.maccy) }
+    @objc private func menuClipboardHistory() { shelf.showClipboardHistory() }
     @objc private func menuRecord() { RecordingEntry.show() }
 
     @objc private func menuAddTool() { ToolboxLinks.shared.promptToAdd() }
@@ -730,7 +733,7 @@ enum Toast {
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        if ToolboxEnvironment.isPreview { WorkflowController.shared.show() }
+        if ToolboxEnvironment.isPreview { shelf.showClipboardHistory() }
         return true
     }
 
