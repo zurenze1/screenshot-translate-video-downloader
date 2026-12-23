@@ -2,9 +2,9 @@ import Cocoa
 import UniformTypeIdentifiers
 
 enum ExternalTool: CaseIterable {
-    case losslessCut, maccy, localSend
-    var name: String { switch self { case .losslessCut: return "LosslessCut"; case .maccy: return "Maccy"; case .localSend: return "LocalSend" } }
-    var bundleID: String { switch self { case .losslessCut: return "no.mifi.losslesscut-mac"; case .maccy: return "org.p0deje.Maccy"; case .localSend: return "org.localsend.localsendApp" } }
+    case losslessCut, localSend
+    var name: String { switch self { case .losslessCut: return "LosslessCut"; case .localSend: return "LocalSend" } }
+    var bundleID: String { switch self { case .losslessCut: return "no.mifi.losslesscut-mac"; case .localSend: return "org.localsend.localsendApp" } }
     var url: URL? {
         let standard = URL(fileURLWithPath: "/Applications/\(name).app")
         if Bundle(url: standard)?.bundleIdentifier == bundleID { return standard }
@@ -63,11 +63,9 @@ enum ExternalTool: CaseIterable {
         let stack = NSStackView(); stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 14
         func label(_ text: String) { let view = NSTextField(wrappingLabelWithString: text); view.font = .systemFont(ofSize: 13); stack.addArrangedSubview(view); view.widthAnchor.constraint(equalToConstant: 540).isActive = true }
         func buttons(_ values: [(String, Selector)]) { let row = NSStackView(views: values.map { NSButton(title: $0.0, target: self, action: $0.1) }); row.spacing = 10; stack.addArrangedSubview(row) }
-        label("工具箱负责交接与保存副本，外部应用负责选段、收发和文字历史。请先完成操作，再选择文件收回。")
+        label("工具箱负责交接与保存副本，外部应用负责选段和收发。请先完成操作，再选择文件收回。")
         label("长视频选段 · \(ExternalTool.losslessCut.status)\n母带直接打开，多段命名和导出在 LosslessCut 完成。")
         buttons([("选择母带…", #selector(master)), ("收回已导出片段…", #selector(clips))])
-        label("文案历史 · \(ExternalTool.maccy.status)\n用原有 ⇧⌘C 或打开搜索窗；选中后自行粘贴。")
-        buttons([("打开 Maccy", #selector(history))])
         label("手机互传 · \(ExternalTool.localSend.status)\n在 LocalSend 选择设备收发；接收完成后，选择本批文件保存副本。")
         buttons([("打开 LocalSend", #selector(phone)), ("选择已接收文件…", #selector(receive))])
         let content = window.contentView!; content.addSubview(stack); stack.translatesAutoresizingMaskIntoConstraints = false
@@ -76,7 +74,6 @@ enum ExternalTool: CaseIterable {
     }
     @objc private func master() { ExternalTools.shared.chooseMaster(in: window) }
     @objc private func clips() { MaterialHandoff.shared.choose(.clips, in: window!) }
-    @objc private func history() { ExternalTools.shared.open(.maccy) }
     @objc private func phone() { ExternalTools.shared.open(.localSend) }
     @objc private func receive() { MaterialHandoff.shared.choose(.phone, in: window!) }
 }

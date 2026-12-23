@@ -40,7 +40,7 @@ info = plistlib.loads((repo / 'src/Info.plist').read_bytes())
 if args.preview:
     info.update(CFBundleIdentifier='com.zurenze.toolbox.preview', CFBundleName='工具箱预览', CFBundleDisplayName='工具箱预览', ToolboxPreview=True, ToolboxDataDirectory=str(args.preview_data_dir or work / 'PreviewData'))
 if args.clipboard_test:
-    info.update(CFBundleIdentifier='com.zurenze.toolbox.clipboard-test', ToolboxClipboardTest=True)
+    info.update(CFBundleIdentifier='com.zurenze.toolbox.clipboard-review', CFBundleDisplayName='复制历史复测', ToolboxClipboardTest=True)
 (contents / 'Info.plist').write_bytes(plistlib.dumps(info))
 shutil.copy2(repo / 'src/AppIcon.icns', contents / 'Resources/AppIcon.icns')
 for notice in ['LICENSE', 'THIRD_PARTY_NOTICES.md']:

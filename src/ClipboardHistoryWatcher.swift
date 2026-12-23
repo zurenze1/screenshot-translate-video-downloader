@@ -34,7 +34,8 @@ final class ClipboardHistoryWatcher {
             observers.append((center, token))
         }
         store.expire()
-        timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in self?.poll() }
+        timer = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in self?.poll() }
+        RunLoop.main.add(timer!, forMode: .common)
         timer?.tolerance = 0.1
     }
     func stop() { timer?.invalidate(); timer = nil; baseline = pasteboard.changeCount }

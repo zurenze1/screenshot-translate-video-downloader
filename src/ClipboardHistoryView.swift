@@ -70,7 +70,7 @@ final class ClipboardHistoryView: NSView, NSTableViewDataSource, NSTableViewDele
     @objc private func delete() { if let item = selected { watcher.store.remove(item.id) } }
     private func confirm(_ text: String, action: @escaping () -> Void) {
         guard let window else { return }
-        let dialog = NSAlert(); dialog.messageText = text; dialog.informativeText = "只清除此工具箱的文字记录，不影响素材、Maccy或系统剪贴板。"; dialog.addButton(withTitle: "取消"); dialog.addButton(withTitle: "清除")
+        let dialog = NSAlert(); dialog.messageText = text; dialog.informativeText = "只清除此工具箱的文字记录，不影响素材或系统剪贴板。"; dialog.addButton(withTitle: "取消"); dialog.addButton(withTitle: "清除")
         dialog.beginSheetModal(for: window) { result in if result == .alertSecondButtonReturn { action() } }
     }
     @objc private func clear() { confirm("清除所有未收藏记录？收藏会保留。") { self.watcher.store.clear(includingPins: false) } }
