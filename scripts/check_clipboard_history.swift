@@ -9,7 +9,7 @@ enum ToolboxEnvironment { static var dataRoot: URL { URL(fileURLWithPath: Comman
             let samples = ["脚本第一段：先听人物讲完。\n保留原来的换行。", "脚本第二段：找到真实的变化。", "脚本第三段：用行动结束故事。", "https://example.com/research?topic=人物&from=clipboard-test"]
             guard let index = Int(args[2]), (1...4).contains(index) else { fatalError("sample 1...4") }
             let pb = NSPasteboard(name: .init("com.zurenze.toolbox.clipboard-test"))
-            if args[1] == "--verify-sample" { precondition(pb.string(forType: .string) == samples[index - 1]); print("PASS native UI copied synthetic sample exactly"); return }
+            if args[1] == "--verify-sample" { precondition(pb.string(forType: .string) == samples[index - 1]); print("PASS named test clipboard matches sample exactly; UI action requires separate evidence"); return }
             pb.clearContents(); pb.setString(samples[index - 1], forType: .string)
             print("WROTE synthetic sample \(index) to named TEST clipboard only"); return
         }
