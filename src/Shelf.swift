@@ -264,6 +264,8 @@ final class ShelfController: NSObject, NSDraggingSource, NSWindowDelegate, NSSea
     private let search = NSSearchField()
     private let clipboardView = ClipboardHistoryView(frame: .zero)
     private var materialControls: [NSView] = []
+    private var materialFilterTop: NSLayoutConstraint!
+    private var historyFilterTop: NSLayoutConstraint!
     private var filter: RelayKind { RelayKind(rawValue: filters.selectedSegment) ?? .all }
     private var visibleItems: [URL] {
         let query = search.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -276,7 +278,7 @@ final class ShelfController: NSObject, NSDraggingSource, NSWindowDelegate, NSSea
     var anchorFrame: (() -> NSRect?)?   // 小球的位置
 
     override init() {
-        panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 760, height: 620),
+        panel = NSPanel(contentRect: NSRect(origin: .zero, size: RelayWindowGeometry.contentSize),
                         styleMask: [.titled, .closable, .resizable, .utilityWindow],
                         backing: .buffered, defer: false)
         super.init()
@@ -287,7 +289,7 @@ final class ShelfController: NSObject, NSDraggingSource, NSWindowDelegate, NSSea
         panel.becomesKeyOnlyIfNeeded = false
         panel.isReleasedWhenClosed = false
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        panel.minSize = NSSize(width: 660, height: 500)
+        panel.minSize = RelayWindowGeometry.minimumFrameSize
         panel.delegate = self
         buildUI()
         ProductTheme.apply(to: panel)
@@ -351,6 +353,8 @@ final class ShelfController: NSObject, NSDraggingSource, NSWindowDelegate, NSSea
             v.translatesAutoresizingMaskIntoConstraints = false
             content.addSubview(v)
         }
+        materialFilterTop = filterBar.topAnchor.constraint(equalTo: top.bottomAnchor, constant: 10)
+        historyFilterTop = filterBar.topAnchor.constraint(equalTo: header.bottomAnchor, constant: 12)
         NSLayoutConstraint.activate([
             header.topAnchor.constraint(equalTo: content.topAnchor, constant: 18),
             header.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 20),
@@ -358,7 +362,7 @@ final class ShelfController: NSObject, NSDraggingSource, NSWindowDelegate, NSSea
             top.topAnchor.constraint(equalTo: header.bottomAnchor, constant: 16),
             top.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 20),
             top.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -20),
-            filterBar.topAnchor.constraint(equalTo: top.bottomAnchor, constant: 10),
+            materialFilterTop,
             filterBar.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 20),
             filterBar.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -20),
             scroll.topAnchor.constraint(equalTo: filterBar.bottomAnchor, constant: 12),
@@ -389,21 +393,27 @@ final class ShelfController: NSObject, NSDraggingSource, NSWindowDelegate, NSSea
     func toggle() { panel.isVisible && panel.isKeyWindow ? panel.close() : show() }
 
     func show() {
-        if !panel.isVisible {
-            if let f = anchorFrame?() ?? nil, let vf = NSScreen.screens.first(where: { $0.frame.intersects(f) })?.visibleFrame ?? NSScreen.main?.visibleFrame {
-                let size = panel.frame.size
-                var x = f.minX - size.width - 10
-                if x < vf.minX { x = f.maxX + 10 }
-                var y = f.midY - size.height / 2
-                x = min(max(x, vf.minX + 8), vf.maxX - size.width - 8)
-                y = min(max(y, vf.minY + 8), vf.maxY - size.height - 8)
-                panel.setFrameOrigin(NSPoint(x: x, y: y))
-            } else { panel.center() }
-        }
+        restoreCompactFrame()
         ShelfStore.shared.reload()
         reloadCells()
         ToolWindowPresenter.show(panel, focus: filters.selectedSegment == 4 ? clipboardView : grid)
     }
+
+    private func compactFrame(forceStandard: Bool = false) -> NSRect {
+        let anchor = panel.isVisible ? nil : anchorFrame?()
+        let screen = anchor.flatMap { a in NSScreen.screens.first { $0.frame.intersects(a) } } ?? panel.screen ?? NSScreen.main
+        guard let visible = screen?.visibleFrame else { return panel.frame }
+        let standard = panel.frameRect(forContentRect: NSRect(origin: .zero, size: RelayWindowGeometry.contentSize)).size
+        let current = forceStandard ? NSRect(origin: panel.frame.origin, size: standard) : panel.frame
+        return RelayWindowGeometry.compactFrame(current: current, standardSize: standard, visible: visible, anchor: anchor, center: !panel.isVisible && anchor == nil)
+    }
+    private func restoreCompactFrame() {
+        let frame = compactFrame()
+        panel.minSize = NSSize(width: min(RelayWindowGeometry.minimumFrameSize.width, frame.width), height: min(RelayWindowGeometry.minimumFrameSize.height, frame.height))
+        if panel.frame != frame { panel.setFrame(frame, display: panel.isVisible) }
+    }
+    func windowWillUseStandardFrame(_ window: NSWindow, defaultFrame newFrame: NSRect) -> NSRect { compactFrame(forceStandard: true) }
+    func windowDidChangeScreen(_ notification: Notification) { restoreCompactFrame() }
 
     private func reloadCells() {
         let items = visibleItems
@@ -586,6 +596,8 @@ final class ShelfController: NSObject, NSDraggingSource, NSWindowDelegate, NSSea
     @objc private func filterChanged() {
         selection = []; reloadCells()
         let history = filters.selectedSegment == 4
+        if history { materialFilterTop.isActive = false; historyFilterTop.isActive = true }
+        else { historyFilterTop.isActive = false; materialFilterTop.isActive = true }
         materialControls.forEach { $0.isHidden = history }; emptyLabel.isHidden = history || !visibleItems.isEmpty
         clipboardView.isHidden = !history
     }

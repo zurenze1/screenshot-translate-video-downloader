@@ -96,6 +96,9 @@ jobs:
           /tmp/check-handoff
           xcrun swiftc -swift-version 5 src/HandoffStore.swift src/RelayStore.swift src/ScreenshotWatcher.swift scripts/check_screenshot_inbox.swift -o /tmp/check-inbox
           /tmp/check-inbox
+          xcrun swiftc -swift-version 5 src/RelayWindowGeometry.swift scripts/check_relay_geometry.swift -o /tmp/check-relay-geometry
+          /tmp/check-relay-geometry
+          python3 scripts/check_relay_layout.py
           python3 scripts/check_douyin_playback.py
           xcrun swiftc -swift-version 5 src/ClipboardHistoryStore.swift src/ClipboardHistoryWatcher.swift scripts/check_clipboard_history.swift -o /tmp/check-clipboard
           /tmp/check-clipboard "$RUNNER_TEMP/clipboard-check"

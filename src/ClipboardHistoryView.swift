@@ -26,14 +26,16 @@ final class ClipboardHistoryView: NSView, NSTableViewDataSource, NSTableViewDele
         let scroll = NSScrollView(); scroll.hasVerticalScroller = true; scroll.documentView = table
         detail.isEditable = false; detail.isSelectable = true; detail.font = .systemFont(ofSize: 13); detail.textContainerInset = NSSize(width: 8, height: 6)
         let preview = NSScrollView(); preview.hasVerticalScroller = true; preview.documentView = detail
-        preview.heightAnchor.constraint(equalToConstant: 88).isActive = true
+        preview.heightAnchor.constraint(equalToConstant: 72).isActive = true
         let bottom = NSStackView(views: [makeButton("复制原文", #selector(copyRecord)), makeButton("固定 / 取消固定", #selector(pin)), makeButton("删除记录", #selector(delete)), makeButton("清除未收藏", #selector(clear)), makeButton("清除全部含收藏", #selector(clearAll))]); bottom.spacing = 8
         let note = NSTextField(wrappingLabelWithString: ClipboardHistoryWatcher.testPasteboard == nil ? "仅本机文字和链接；图片仍用图片中转。工具箱退出后不记录。密码标记会跳过，未标记敏感文字请先暂停。" : "隔离测试：只监听专用合成剪贴板，不读取系统剪贴板。")
         note.font = .systemFont(ofSize: 11); note.textColor = .secondaryLabelColor
-        let stack = NSStackView(views: [top, bar, scroll, preview, bottom, note]); stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 10
+        let stack = NSStackView(views: [top, bar, scroll, preview, bottom, note]); stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 8
         stack.translatesAutoresizingMaskIntoConstraints = false; addSubview(stack)
         NSLayoutConstraint.activate([stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 16), stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -16), stack.topAnchor.constraint(equalTo: topAnchor, constant: 8), stack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -8)])
         for view in [top, bar, scroll, preview, note] as [NSView] { view.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true }
+        scroll.heightAnchor.constraint(greaterThanOrEqualToConstant: 72).isActive = true
+        bottom.widthAnchor.constraint(lessThanOrEqualTo: stack.widthAnchor).isActive = true
         watcher.store.onChange = { [weak self] in self?.reload() }
         watcher.onStatus = { [weak self] in self?.refreshStatus() }
         reload()
